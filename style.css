@@ -1882,3 +1882,10 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .logo-ball { width: 24px; height: 24px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .35)); }
 .brand:hover .logo-ball { animation: spin 1.2s linear infinite; }
 @media (max-width: 440px) { .logo-ball { width: 20px; height: 20px; } }
+
+
+/* placar ao vivo, embaixo dos times */
+.livesc { display: flex; align-items: baseline; justify-content: center; gap: 12px; margin: 10px 0 2px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, #ff3b30 12%, transparent); }
+.livesc small { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: #ff5a4d; }
+.livesc b { font: 800 28px/1 "Barlow Condensed", sans-serif; letter-spacing: 1px; }
+.livesc b i { font-style: normal; opacity: .55; margin: 0 6px; font-size: .7em; }
