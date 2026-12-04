@@ -1904,3 +1904,11 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .latechip:hover { border-color: #f5a524; }
 .latebar { margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, #f5a524 14%, transparent); color: #f5a524; font-size: 12.5px; font-weight: 700; }
 .latebar.adi { background: var(--field); color: var(--mute); }
+
+
+/* placar do jogo encerrado: vermelho na La Liga, roxo na Premier League (antes era azul fixo) */
+:root[data-league] .score.real {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 82%, #000) 0%, color-mix(in srgb, var(--brand) 28%, #0b0610) 78%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 22px -10px color-mix(in srgb, var(--brand) 90%, transparent);
+}
+:root[data-league] .game.hit3 .score.real { box-shadow: inset 0 0 0 1px #f5b30199, inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 24px -10px #f5b301; }
