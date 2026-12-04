@@ -121,14 +121,30 @@ function norm(m) {
     home: m.homeTeam.shortName || m.homeTeam.name || TBD, away: m.awayTeam.shortName || m.awayTeam.name || TBD,
     hb: m.homeTeam.crest, ab: m.awayTeam.crest, venue: '',
     done: m.status === 'FINISHED' && f.home != null, hs: f.home ?? null, as: f.away ?? null,
+    adiado: m.status === 'POSTPONED' || m.status === 'SUSPENDED' || m.status === 'CANCELLED',
     live: (m.status === 'IN_PLAY' || m.status === 'PAUSED' || m.status === 'LIVE') && f.home != null, ht: m.status === 'PAUSED', lh: f.home ?? null, la: f.away ?? null, min: m.minute ?? null,   // placar parcial (não conta ponto até terminar)
     ph: m.score?.penalties?.home ?? null, pa: m.score?.penalties?.away ?? null,
     goals: Array.isArray(m.goals) ? m.goals.filter(x => x.type !== 'OWN').map(x => x.scorer?.name).filter(Boolean) : null   // quem marcou (null = ainda sem dado)
   };
 }
 const games = () => state.all.g;
-const currentRound = () => { const g = games().filter(x => !x.done && x.round);
-  return g.length ? Math.min(...g.map(x => x.round)) : ROUNDS; };
+/* rodada atual = a que está rolando agora (ou a próxima a começar). Jogo adiado/atrasado de rodada antiga não prende a rodada atual. */
+let crMemo = { k: '', r: 0 };
+function currentRound() {
+  const gs = games(), k = state.league + '|' + (state.all?.ts || 0) + '|' + gs.length + '|' + Math.floor(Date.now() / 6e4);
+  if (crMemo.k === k) return crMemo.r;
+  const by = {}; gs.forEach(g => { if (g.round && g.when) (by[g.round] ||= []).push(g); });
+  const rs = Object.keys(by).map(Number).sort((a, b) => a - b); let r = 0;
+  for (const n of rs) {
+    const w = by[n].map(g => g.when).sort((a, b) => a - b), med = w[Math.floor(w.length / 2)];
+    const perto = w.filter(t => Math.abs(t - med) <= 4 * 864e5);   // ignora jogos remarcados para longe da rodada
+    if (Math.max(...perto) + 4 * 36e5 >= Date.now()) { r = n; break; }   // ainda tem jogo rolando ou por vir (4h de folga após o último apito)
+  }
+  if (!r) r = rs.length ? rs[rs.length - 1] : ROUNDS;
+  crMemo = { k, r }; return r;
+}
+/* jogo de rodada anterior que ainda vai acontecer (adiado/remarcado): dá para palpitar até o apito inicial */
+const atrasado = g => !g.done && g.round && g.round < currentRound() && (g.adiado || g.when > Date.now());
 
 const lfile = n => `${n}-${state.league}.json?` + Date.now();
 async function fetchGames() {
@@ -397,7 +413,8 @@ function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const st = g.done ? '<span class="st">Encerrado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}${g.min && !g.ht ? ' · ' + g.min + "'" : ''}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}${g.min && !g.ht ? ' · ' + g.min + "'" : ''}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const lb = g.done ? '' : (g.adiado && locked) ? '<p class="latebar adi">⏸ Jogo adiado — aguardando nova data</p>' : (atrasado(g) && !locked) ? `<p class="latebar">⏳ Jogo atrasado da ${RN(g.round)} — dá para palpitar até o apito inicial</p>` : '';
   const lv = g.live ? `<div class="livesc"><small>${g.ht ? 'Placar no intervalo' : 'Placar ao vivo'}</small><b>${g.lh}<i>×</i>${g.la}</b></div>` : '';
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
     : `<div class="score">
@@ -410,7 +427,7 @@ function card(g, i = 0) {
   else if (locked) foot = `<span>Palpites fechados${p ? ` · seu palpite ${p[0]} × ${p[1]}` : ''}</span>`;
   else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
   return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}
-    <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>
+    <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>${lb}
     <div class="row"><div class="tm ${hw}" data-gd="${g.id}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}" data-gd="${g.id}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
     ${lv}${scBlock(g)}<div class="foot">${foot}</div>${g.home === TBD && g.away === TBD ? '' : `<button class="gdbtn" data-gd="${g.id}"><span class="gd-ic" aria-hidden="true">📊</span><span class="gd-tx"><span>Detalhes do jogo</span><small>% da galera · forma · posição</small></span><i>›</i></button>`}</article>`;
 }
@@ -503,6 +520,11 @@ function featInfo(r) {
   const f = games().filter(g => g.round === r && isFeat(g)); if (!f.length) return '';
   return `<div class="featinfo">🔥 <b>${f.length === 1 ? 'Jogo em destaque' : f.length + ' jogos em destaque'}</b> nesta rodada: pontos em dobro (placar exato = ${3 * FEAT_X} pts, vencedor ou empate = ${FEAT_X} pts). Escolha também <b>1 jogador</b>: se ele marcar, <b>+${SC_BONUS} pts</b> extras. ${f.map(g => `<span>${esc(g.home)} × ${esc(g.away)}</span>`).join('')}</div>`;
 }
+function lateBanner() {
+  const l = games().filter(g => atrasado(g) && g.when > Date.now()).sort((a, b) => a.when - b.when); if (!l.length) return '';
+  const chips = l.slice(0, 6).map(g => `<button class="latechip" data-goround="${g.round}"><b>${RN(g.round)}</b><span>${esc(g.home)} × ${esc(g.away)}</span><small>${esc(fmt(g.when))}</small></button>`).join('');
+  return `<div class="latebox" role="note"><b>⏳ Jogos atrasados de rodadas anteriores</b><p>Ainda dá para palpitar: cada jogo fecha no apito inicial. Toque para abrir a rodada.</p><div class="latechips">${chips}</div>${l.length > 6 ? `<small>+ ${l.length - 6} ${l.length - 6 === 1 ? 'outro jogo' : 'outros jogos'}</small>` : ''}</div>`;
+}
 function renderJogos() {
   if (!games().length) { $('#v-jogos').innerHTML = state.loading ? skel() : tokenPanel(); return; }
   const list = games().filter(g => g.round === state.round).sort((a, b) => a.when - b.when);
@@ -512,11 +534,12 @@ function renderJogos() {
   const body = days.map(d => `<h4 class="dia">${dl(d.w)}${dk(Date.now()) === d.k ? '<em>hoje</em>' : ''}<small>${d.l.length} ${d.l.length === 1 ? 'jogo' : 'jogos'}</small></h4><div class="grid">${d.l.map(g => card(g, n++)).join('')}</div>`).join('');
   const fin = list.filter(g => g.done).length;
   const prog = list.length ? `<div class="rprog" aria-hidden="true"><i style="--w:${fin / list.length}"></i></div><small class="rtxt">${fin} de ${list.length} jogos encerrados</small>` : '';
+  const pend = new Set(games().filter(g => atrasado(g) && g.when > Date.now()).map(g => g.round));
   const need = !state.me ? `<div class="panel">Entre no bolão para salvar seus palpites. <button class="btn" data-view="usuario" style="margin-left:8px">Entrar</button></div>` : '';
-  $('#v-jogos').innerHTML = cloudBanner() + need + `<div class="bar">
+  $('#v-jogos').innerHTML = cloudBanner() + need + lateBanner() + `<div class="bar">
     <button class="nav" data-r="-1" ${state.round <= 1 ? 'disabled' : ''} aria-label="Rodada anterior">‹</button>
     <select id="rsel" aria-label="Escolher rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n =>
-      `<option value="${n}" ${n === state.round ? 'selected' : ''}>${RN(n)}${n === currentRound() ? ' (atual)' : ''}</option>`).join('')}</select>
+      `<option value="${n}" ${n === state.round ? 'selected' : ''}>${RN(n)}${n === currentRound() ? ' (atual)' : ''}${pend.has(n) ? ' ⏳' : ''}</option>`).join('')}</select>
     <button class="nav" data-r="1" ${state.round >= ROUNDS ? 'disabled' : ''} aria-label="Próxima rodada">›</button></div>
     ${featInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}${state.me && (list.some(g => Date.now() < g.when && !g.done) || Object.keys(state.draft).length) ? `<div class="saveall"><button class="btn" id="saveall">💾 Salvar todos os palpites</button><small id="sa-n"></small></div>` : ''}`;
   updSaveAll();
@@ -1152,6 +1175,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (t.dataset.who !== undefined) { state.who = state.who === t.dataset.who ? '' : t.dataset.who; return render(); }
+  if (t.dataset.goround) { state.round = +t.dataset.goround; play('1'); render(); return scrollTo({ top: 0, behavior: 'smooth' }); }
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team.' + state.league, state.team); play(); return render(); }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
