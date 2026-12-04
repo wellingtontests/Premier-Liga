@@ -121,6 +121,7 @@ function norm(m) {
     home: m.homeTeam.shortName || m.homeTeam.name || TBD, away: m.awayTeam.shortName || m.awayTeam.name || TBD,
     hb: m.homeTeam.crest, ab: m.awayTeam.crest, venue: '',
     done: m.status === 'FINISHED' && f.home != null, hs: f.home ?? null, as: f.away ?? null,
+    live: (m.status === 'IN_PLAY' || m.status === 'PAUSED' || m.status === 'LIVE') && f.home != null, ht: m.status === 'PAUSED', lh: f.home ?? null, la: f.away ?? null, min: m.minute ?? null,   // placar parcial (não conta ponto até terminar)
     ph: m.score?.penalties?.home ?? null, pa: m.score?.penalties?.away ?? null,
     goals: Array.isArray(m.goals) ? m.goals.filter(x => x.type !== 'OWN').map(x => x.scorer?.name).filter(Boolean) : null   // quem marcou (null = ainda sem dado)
   };
@@ -317,6 +318,28 @@ function picksPanel(r) {
 const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
   return d ? `fecha em ${d}d ${h}h` : h ? `fecha em ${h}h ${m % 60}min` : `fecha em ${m}min`; };
 setInterval(() => document.querySelectorAll('.cd').forEach(e => { const w = +e.dataset.when; if (w <= Date.now()) renderSafe(); else e.textContent = left(w); }), 3e4);
+/* placar ao vivo: relê jogos-*.json a cada minuto enquanto houver jogo rolando (o robô do GitHub grava o placar a cada execução do cron) */
+const rolando = () => games().some(g => !g.done && g.when <= Date.now() && Date.now() - g.when < 4 * 3600e3);
+const sigJogos = () => JSON.stringify(games().map(g => [g.id, g.live, g.ht, g.lh, g.la, g.min, g.done, g.hs, g.as]));
+let liveBusy = false;
+async function refreshLive() {
+  if (liveBusy || document.hidden || state.loading || !state.all?.g || !rolando()) return;
+  liveBusy = true; const lg = state.league;
+  try {
+    const r = await fetch(lfile('jogos')); if (!r.ok) return;
+    const list = (await r.json()).matches; if (!Array.isArray(list) || lg !== state.league) return;
+    const antes = sigJogos(), fim = games().filter(g => g.done).length, gols = {}; games().forEach(g => { gols[g.id] = g.goals; });
+    state.all = { ts: Date.now(), g: list.map(norm) };
+    games().forEach(g => { if (g.goals == null && gols[g.id]) g.goals = gols[g.id]; });
+    await fetchGoals(); if (lg !== state.league) return;
+    store.set('games.' + lg, state.all);
+    if (games().filter(g => g.done).length > fim) { await fetchTable(); fetchScorers().then(ok => ok && renderSafe()); }
+    if (sigJogos() !== antes) renderSafe();
+  } catch {} finally { liveBusy = false; }
+}
+setInterval(refreshLive, 60e3);
+setTimeout(refreshLive, 5e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLive(); });
 const skel = () => '<div class="grid">' + Array.from({ length: 6 }, (_, i) => `<div class="game sk" style="--i:${i}"><div class="sk-l"></div><div class="sk-b"></div></div>`).join('') + '</div>';
 const play = d => { const m = $('main'); m.dataset.dir = d || ''; m.classList.remove('anim'); void m.offsetWidth; m.classList.add('anim');
   clearTimeout(play.t); play.t = setTimeout(() => m.classList.remove('anim'), 900); };
@@ -374,7 +397,8 @@ function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const st = g.done ? '<span class="st">Encerrado</span>' : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const st = g.done ? '<span class="st">Encerrado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}${g.min && !g.ht ? ' · ' + g.min + "'" : ''}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const lv = g.live ? `<div class="livesc"><small>${g.ht ? 'Placar no intervalo' : 'Placar ao vivo'}</small><b>${g.lh}<i>×</i>${g.la}</b></div>` : '';
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
     : `<div class="score">
         <input type="number" inputmode="numeric" min="0" max="30" data-h="${g.id}" value="${dv ? dv[0] : p ? p[0] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.home)}">
@@ -388,7 +412,7 @@ function card(g, i = 0) {
   return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}
     <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>
     <div class="row"><div class="tm ${hw}" data-gd="${g.id}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}" data-gd="${g.id}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
-    ${scBlock(g)}<div class="foot">${foot}</div>${g.home === TBD && g.away === TBD ? '' : `<button class="gdbtn" data-gd="${g.id}"><span class="gd-ic" aria-hidden="true">📊</span><span class="gd-tx"><span>Detalhes do jogo</span><small>% da galera · forma · posição</small></span><i>›</i></button>`}</article>`;
+    ${lv}${scBlock(g)}<div class="foot">${foot}</div>${g.home === TBD && g.away === TBD ? '' : `<button class="gdbtn" data-gd="${g.id}"><span class="gd-ic" aria-hidden="true">📊</span><span class="gd-tx"><span>Detalhes do jogo</span><small>% da galera · forma · posição</small></span><i>›</i></button>`}</article>`;
 }
 
 function scBlock(g) {
@@ -456,8 +480,8 @@ function gdForma(g) {
 function gdHtml(g) {
   const tab = state.gdTab || 'galera', hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const dia = new Date(g.when).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', ''), dia1 = dia[0].toUpperCase() + dia.slice(1);
-  const st = g.done ? '<span class="gd-pill end">Encerrado</span>' : Date.now() >= g.when ? '<span class="gd-pill live"><i class="dot"></i>Ao vivo</span>' : '';
-  const mid = `<div class="gd-mid2" style="display:grid;justify-items:center;gap:3px;text-align:center">${g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div><span class="gd-d">${esc(dia1)} · ${hr}</span>` : `<span class="gd-d">${esc(dia1)}</span><div class="gd-hr">${hr}</div><span class="gd-x">×</span>`}${st}</div>`;
+  const st = g.done ? '<span class="gd-pill end">Encerrado</span>' : Date.now() >= g.when ? `<span class="gd-pill live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : '';
+  const mid = `<div class="gd-mid2" style="display:grid;justify-items:center;gap:3px;text-align:center">${g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div><span class="gd-d">${esc(dia1)} · ${hr}</span>` : g.live ? `<span class="gd-d">${esc(dia1)} · ${hr}</span><div class="gd-sc">${g.lh}<small>×</small>${g.la}</div>` : `<span class="gd-d">${esc(dia1)}</span><div class="gd-hr">${hr}</div><span class="gd-x">×</span>`}${st}</div>`;
   const head = `<div class="gd-head"><div class="gd-vs-row" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div>${mid}<div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div></div>`;
   const tabs = `<div class="sc-tabs" role="tablist">${[['galera', '👥 Palpites da galera'], ['forma', '📈 Forma e posição']].map(([k, l]) => `<button role="tab" class="sc-tab ${k === tab ? 'on' : ''}" data-gdtab="${k}"><span>${l}</span></button>`).join('')}</div>`;
   const body = tab === 'forma' ? gdForma(g)
