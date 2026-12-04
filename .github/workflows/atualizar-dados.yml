@@ -1,0 +1,27 @@
+name: Atualizar dados (La Liga e Premier League)
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: atualizar-dados
+  cancel-in-progress: false
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Baixar dados do football-data.org
+        env:
+          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+        run: python scripts/atualizar_dados.py
+      - name: Salvar no repositório
+        run: |
+          git config user.name "robo-ligas"
+          git config user.email "robo-ligas@users.noreply.github.com"
+          git add -A jogos-*.json classificacao-*.json artilharia-*.json elencos-*.json gols-*.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "dados atualizados" && git push)
