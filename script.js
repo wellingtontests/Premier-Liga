@@ -1,4 +1,4 @@
-/* Champites Ligas (La Liga + Premier League 2026/27) — HTML + CSS + JS puro, roda no GitHub Pages.
+/* PremierLiga (La Liga + Premier League 2026/27) — HTML + CSS + JS puro, roda no GitHub Pages.
    Jogos: jogos-pd.json / jogos-pl.json (robô do GitHub) ou football-data.org. Palpites e ranking: Firebase Firestore. */
 const SEASON = '2026';
 const ROUNDS = 38;   // as duas ligas têm 20 times e 38 rodadas
@@ -633,7 +633,7 @@ const visibleGroups = () => allGroups().filter(g => g.rows.some(r => r.id === st
 const groupRaw = code => { for (const p of Object.values(state.players)) if (p.groups?.[code]) return p.groups[code]; return ''; };
 const groupName = code => gParse(groupRaw(code)).name;
 const setGrp = c => { if (c && c !== state.grp) state.gfx = c; state.grp = c || ''; };
-const inviteText = c => `Entra no meu grupo privado "${groupName(c)}" no Champites! 🏆\nSenha do grupo: ${fmtCode(c)}\n${location.href.split('#')[0]}`;
+const inviteText = c => `Entra no meu grupo privado "${groupName(c)}" no PremierLiga! 🏆\nSenha do grupo: ${fmtCode(c)}\n${location.href.split('#')[0]}`;
 const groupErr = e => { console.error('grupo:', e);
   return e?.code === 'permission-denied' ? 'O banco recusou salvar o grupo: as regras do Firestore não liberam o campo "groups". Abra Firestore > Regras e inclua "groups" nos campos permitidos do jogador.'
     : e?.code ? cloudMsg(e) + ' (' + e.code + ')' : (e?.message || String(e)); };
@@ -1041,7 +1041,7 @@ function syncLeagueUI() {
   document.querySelectorAll('[data-lg]').forEach(b => { const on = b.dataset.lg === state.league; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   const h = $('#hero h2'); if (h) h.innerHTML = L.h1;
   $('#hero')?.setAttribute('aria-label', L.name);
-  document.title = 'Champites · ' + L.name;
+  document.title = 'PremierLiga · ' + L.name;
 }
 function setLeague(lg) {
   if (!LEAGUES[lg] || lg === state.league) return;
