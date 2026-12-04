@@ -1,7 +1,5 @@
 name: Atualizar dados (La Liga e Premier League)
 on:
-  schedule:
-    - cron: '*/20 * * * *'
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -9,6 +7,7 @@ concurrency:
   group: atualizar-dados
   cancel-in-progress: false
 jobs:
+  # ... resto igual
   atualizar:
     runs-on: ubuntu-latest
     steps:
