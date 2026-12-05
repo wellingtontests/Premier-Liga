@@ -1913,5 +1913,6 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 }
 :root[data-league] .game.hit3 .score.real { box-shadow: inset 0 0 0 1px #f5b30199, inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 24px -10px #f5b301; }
 
-/* placar ao vivo no lugar dos palpites: mesmo visual do placar final, sem contorno extra */
-.score.real.liv { animation: none; }
+/* placar ao vivo no lugar dos palpites: contorno vermelho só com o cursor por cima */
+.score.real.liv { transition: box-shadow .2s; cursor: default; }
+.score.real.liv:hover { box-shadow: 0 0 0 2px #ff3b30, 0 0 14px -2px #ff3b30; }
