@@ -409,14 +409,26 @@ function matchInfo(g) {
     <p class="ci-h">Últimos 5 jogos e posição na tabela</p>
     <h5 class="ci-title">Em quem a galera apostou</h5>${crowd(g)}</div></details>`;
 }
+/* minuto do jogo: usa o da API se vier; senão estima pelo horário do apito (45' + ~15' de intervalo) */
+function minTxt(when, min) {
+  if (min) return min + "'";
+  const e = Math.floor((Date.now() - when) / 60000);
+  if (e < 1) return "1'";
+  if (e <= 45) return e + "'";
+  if (e < 60) return "45+'";
+  const m = e - 15;
+  return m <= 90 ? m + "'" : "90+'";
+}
+setInterval(() => document.querySelectorAll('.lmin').forEach(el => { el.textContent = minTxt(+el.dataset.when, el.dataset.min ? +el.dataset.min : null); }), 3e4);
 function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}${g.min && !g.ht ? ' · ' + g.min + "'" : ''}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}${!g.ht ? ' · <span class="lmin" data-when="' + g.when + '" data-min="' + (g.min ?? '') + '">' + minTxt(g.when, g.min) + '</span>' : ''}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
   const lb = g.done ? '' : (g.adiado && locked) ? '<p class="latebar adi">⏸ Jogo adiado — aguardando nova data</p>' : (atrasado(g) && !locked) ? `<p class="latebar">⏳ Jogo atrasado da ${RN(g.round)} — dá para palpitar até o apito inicial</p>` : '';
-  const lv = g.live ? `<div class="livesc"><small>${g.ht ? 'Placar no intervalo' : 'Placar ao vivo'}</small><b>${g.lh}<i>×</i>${g.la}</b></div>` : '';
+  const lv = '';   // placar ao vivo agora aparece no lugar dos palpites (meio do card)
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
+    : g.live ? `<div class="score real liv" title="${g.ht ? 'Placar no intervalo' : 'Placar ao vivo'}">${g.lh} <small>×</small> ${g.la}</div>`
     : `<div class="score">
         <input type="number" inputmode="numeric" min="0" max="30" data-h="${g.id}" value="${dv ? dv[0] : p ? p[0] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.home)}">
         <span>×</span>
