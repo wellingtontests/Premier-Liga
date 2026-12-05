@@ -20,7 +20,7 @@ if not KEY:
     sys.exit('Defina o secret FOOTBALL_DATA_KEY no GitHub.')
 
 def get(path):
-    req = urllib.request.Request(BASE + path, headers={'X-Auth-Token': KEY})
+    req = urllib.request.Request(BASE + path, headers={'X-Auth-Token': KEY, 'X-Unfold-Goals': 'true'})
     for _ in range(3):
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
