@@ -146,6 +146,18 @@ function currentRound() {
 /* jogo de rodada anterior que ainda vai acontecer (adiado/remarcado): dá para palpitar até o apito inicial */
 const atrasado = g => !g.done && g.round && g.round < currentRound() && (g.adiado || g.when > Date.now());
 
+/* nunca deixa um jogo "andar para trás" (encerrado -> em andamento, ao vivo -> não começou): quando um dado velho
+   chega depois de um novo (cache, atraso do robô ou da API), mantém o que já se sabia */
+function semRegredir(velhos, novos) {
+  const old = new Map((velhos || []).map(g => [g.id, g]));
+  return novos.map(n => {
+    const o = old.get(n.id);
+    if (!o || n.adiado) return n;
+    if (o.done && !n.done) return o;
+    if (o.live && !n.live && !n.done) return o;
+    return n;
+  });
+}
 const lfile = n => `${n}-${state.league}.json?` + Date.now();
 async function fetchGames() {
   const lg = state.league; let list = null;
@@ -160,7 +172,7 @@ async function fetchGames() {
     list = (await r.json()).matches;
   }
   if (!list || lg !== state.league) return false;
-  state.all = { ts: Date.now(), g: list.map(norm) };
+  state.all = { ts: Date.now(), g: semRegredir(state.all?.g || store.get('games.' + lg, {}).g, list.map(norm)) };
   await fetchGoals(); if (lg !== state.league) return false;
   store.set('games.' + lg, state.all);
   await fetchTable();
@@ -345,7 +357,7 @@ async function refreshLive() {
     const r = await fetch(lfile('jogos')); if (!r.ok) return;
     const list = (await r.json()).matches; if (!Array.isArray(list) || lg !== state.league) return;
     const antes = sigJogos(), fim = games().filter(g => g.done).length, gols = {}; games().forEach(g => { gols[g.id] = g.goals; });
-    state.all = { ts: Date.now(), g: list.map(norm) };
+    state.all = { ts: Date.now(), g: semRegredir(games(), list.map(norm)) };
     games().forEach(g => { if (g.goals == null && gols[g.id]) g.goals = gols[g.id]; });
     await fetchGoals(); if (lg !== state.league) return;
     store.set('games.' + lg, state.all);
@@ -413,7 +425,7 @@ function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : locked ? ((Date.now() - g.when) / 60000 >= 5 && Date.now() - g.when < 4 * 3600e3 ? '<span class="st late" title="O horário já passou, mas ainda não chegou o placar. Pode ser atraso no jogo ou nos dados.">⏳ Em atraso</span>' : '<span class="st live"><i class="dot"></i>Em andamento</span>') : '';
   const lb = g.done ? '' : (g.adiado && locked) ? '<p class="latebar adi">⏸ Jogo adiado — aguardando nova data</p>' : (atrasado(g) && !locked) ? `<p class="latebar">⏳ Jogo atrasado da ${RN(g.round)} — dá para palpitar até o apito inicial</p>` : '';
   const lv = '';   // placar ao vivo agora aparece no lugar dos palpites (meio do card)
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
