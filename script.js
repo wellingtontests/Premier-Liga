@@ -23,6 +23,10 @@ const FB_CFG = {
   appId: "1:952031258796:web:6e2e200696054afe13d709"
 };
 const FB_COL = 'players_ligas';  // coleção própria das ligas (separada da Champions)
+const ADM_COL = 'ligas_admin';   // ajustes do administrador (placar/adiamento) e Hall da Fama
+const ADMIN_ID = 'wellington';   // só quem entra com este usuário (e confirma o PIN) vê o painel de administrador
+const ADMIN_WA = '5518997791322';
+const AWAY_BONUS = 1;            // visitante que vence: +1 para quem acertou a vitória de fora
 
 
 const $ = s => document.querySelector(s);
@@ -44,6 +48,8 @@ const state = {
   cloudErr: '', cloudOn: false,
   round: 0, who: '', team: store.get('team.' + lgNow, ''), view: 'jogos', loading: false,
   grp: '',                            // grupo aberto na aba Grupos ('' = lista de todos)
+  adm: { ov: { pd: {}, pl: {} }, hall: [], ok: false, err: '', round: 0, last: null },   // admin: ajustes por liga, hall da fama, painel liberado, último PIN temporário
+  forgot: false, forgotName: '', secOpen: new Set(),
   rankMode: store.get('rankMode', 'geral') === 'palpites' ? 'geral' : store.get('rankMode', 'geral'),
   userMode: store.get('userMode', 'perfil'),   // perfil | palpites  // geral | rodada | cravadas | pct
 };
@@ -67,7 +73,17 @@ function realCloud() {
     async save(id, picks) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), { picks }, { merge: true }); },
     async meta(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), data, { merge: true }); },
     async joinGroup(id, code, name) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), { groups: { [code]: name } }, { merge: true }); },
-    async leaveGroup(id, code) { const { f, db } = await load(); await f.updateDoc(f.doc(db, FB_COL, id), { ['groups.' + code]: f.deleteField() }); }
+    async leaveGroup(id, code) { const { f, db } = await load(); await f.updateDoc(f.doc(db, FB_COL, id), { ['groups.' + code]: f.deleteField() }); },
+    async admListen(cb, err) { const { f, db } = await load();
+      f.onSnapshot(f.collection(db, ADM_COL), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
+    async admPut(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, ADM_COL, id), data); },
+    async admDel(id) { const { f, db } = await load(); await f.deleteDoc(f.doc(db, ADM_COL, id)); },
+    async admGame(lg, gid, o) { const { f, db } = await load(), ref = f.doc(db, ADM_COL, 'ov_' + lg);   // grava (ou troca) o ajuste de UM jogo
+      try { await f.updateDoc(ref, { ['games.' + gid]: o }); }
+      catch (e) { if (e?.code !== 'not-found') throw e; await f.setDoc(ref, { games: { [gid]: o } }); } },
+    async admGameDel(lg, gid) { const { f, db } = await load();
+      try { await f.updateDoc(f.doc(db, ADM_COL, 'ov_' + lg), { ['games.' + gid]: f.deleteField() }); }
+      catch (e) { if (e?.code !== 'not-found') throw e; } }
   };
 }
 const cloud = globalThis.__cloud || realCloud();
@@ -104,7 +120,7 @@ async function login(name, pin) {
   if (!ex) await cloud.create(id, { name, pin: ph, picks: {}, ...tt });
   else if (ex.pin !== ph) throw new Error('PIN errado para esse nome.');
   else if (Object.keys(upd).length) cloud.meta?.(id, upd).catch(e => toast('⚠ O time NÃO foi salvo para os outros: ' + cloudMsg(e), true));
-  state.me = { id, name: ex?.name || name, ...tt }; store.set('me', state.me); state.pendingTeam = { pd: '', pl: '' };
+  state.me = { id, name: ex?.name || name, ...tt, mustPin: !!ex?.mustChangePin }; store.set('me', state.me); state.pendingTeam = { pd: '', pl: '' };
   LGS.forEach(l => { const v = tt[tkey(l)]; if (v) store.set('fav.' + l + '.' + id, v); });   // lembra os times neste aparelho
   // envia para o banco os palpites que já estavam salvos neste aparelho
   const have = ex?.picks || {}, up = {}, ids = new Set(games().map(g => g.id));
@@ -128,6 +144,31 @@ function norm(m) {
   };
 }
 const games = () => state.all.g;
+
+/* ---------- ajustes do administrador (corrigem a API sem mexer em arquivo no GitHub) ----------
+   Ficam no Firestore (ligas_admin/ov_pd e ov_pl) e valem para todo mundo. Cada jogo ajustado guarda os dados originais em g.__o. */
+const ovOf = lg => state.adm.ov[lg] || {};
+function unov(g) { if (!g.__o) return g; const r = { ...g, ...g.__o }; delete r.__o; return r; }
+function ovGame(g0, o) {
+  const g = unov(g0); if (!o) return g;
+  const m = o.m || 'auto', goals = Array.isArray(o.goals) && o.goals.length ? o.goals : null;
+  if (m === 'auto' && !goals) return g;
+  const r = { ...g, __o: { hs: g.hs, as: g.as, done: g.done, adiado: g.adiado, live: g.live, ht: g.ht, lh: g.lh, la: g.la, when: g.when, goals: g.goals } };
+  if (m === 'done') Object.assign(r, { done: true, hs: +o.hs || 0, as: +o.as || 0, adiado: false, live: false, ht: false });
+  else if (m === 'adiado') Object.assign(r, { done: false, adiado: true, live: false, ht: false });
+  else if (m === 'resched' && o.when) Object.assign(r, { when: +o.when, done: false, adiado: false, live: false, ht: false });
+  if (goals) r.goals = goals;
+  return r;
+}
+const applyOvList = (list, lg = state.league) => { const ov = ovOf(lg); return list.map(g => ovGame(g, ov[g.id])); };
+const ovGoals = g => !!ovOf(state.league)[g.id]?.goals?.length;
+const ovDoneAny = () => Object.values(ovOf(state.league)).some(o => o && o.m === 'done');
+function applyOvAll() {   // chegou ajuste novo (ou removido): reaplica nos jogos que já estão na tela
+  const lg = state.league; if (!state.all?.g?.length) return;
+  state.all = { ...state.all, g: applyOvList(state.all.g, lg) }; crMemo.k = ''; tblMemo.k = '';
+  store.set('games.' + lg, state.all);
+}
+const isAdmin = () => state.me?.id === ADMIN_ID;
 /* rodada atual = a que está rolando agora (ou a próxima a começar). Jogo adiado/atrasado de rodada antiga não prende a rodada atual. */
 let crMemo = { k: '', r: 0 };
 function currentRound() {
@@ -172,7 +213,7 @@ async function fetchGames() {
     list = (await r.json()).matches;
   }
   if (!list || lg !== state.league) return false;
-  state.all = { ts: Date.now(), g: semRegredir(state.all?.g || store.get('games.' + lg, {}).g, list.map(norm)) };
+  state.all = { ts: Date.now(), g: semRegredir((state.all?.g || store.get('games.' + lg, {}).g || []).map(unov), applyOvList(list.map(norm), lg)) };
   await fetchGoals(); if (lg !== state.league) return false;
   store.set('games.' + lg, state.all);
   await fetchTable();
@@ -180,9 +221,10 @@ async function fetchGames() {
 }
 /* gols-pd.json / gols-pl.json (opcional): { "idDoJogo": ["Vinícius", "Saka"] } — completa quem marcou quando o jogos não traz */
 async function fetchGoals() {
+  return;
   const lg = state.league;
   try { const r = await fetch(lfile('gols'));
-    if (r.ok) { const j = await r.json(); if (lg !== state.league) return; games().forEach(g => { if (Array.isArray(j[g.id])) g.goals = j[g.id]; }); } } catch {}
+    if (r.ok) { const j = await r.json(); if (lg !== state.league) return; games().forEach(g => { if (Array.isArray(j[g.id]) && !ovGoals(g)) g.goals = j[g.id]; }); } } catch {}
   if (lg === state.league) await fetchGoalsDetail();
 }
 /* plano C: jogo em destaque encerrado sem dado de quem marcou -> busca o jogo individual na API (precisa da chave salva na aba Jogos). Guarda no aparelho. */
@@ -206,6 +248,7 @@ async function fetchGoalsDetail() {
 }
 /* elencos-pd.json / elencos-pl.json (opcional): { "Arsenal": ["Saka", ...] } ou resposta /teams do football-data (teams[].squad[]) */
 async function fetchSquads() {
+  return false;
   const lg = state.league;
   try { const r = await fetch(lfile('elencos')); if (!r.ok) return false;
     const j = await r.json(), out = {};
@@ -243,9 +286,10 @@ async function prefetchOther() {
   if (state.pref[o]) return; state.pref[o] = 1;
   try { const r = await fetch(`jogos-${o}.json?` + Date.now()); if (!r.ok) return;
     const list = (await r.json()).matches; if (!list?.length) return;
-    if (!store.get('games.' + o, null)?.g?.length) store.set('games.' + o, { ts: 0, g: list.map(norm) });
+    if (!store.get('games.' + o, null)?.g?.length) store.set('games.' + o, { ts: 0, g: applyOvList(list.map(norm), o) });
     renderSafe(); } catch {}
 }
+const tableRows = () => state.tbl?.length && !ovDoneAny() ? state.tbl : computeTable();
 function computeTable() { // plano B: calcula pelos resultados quando não há classificacao.json
   const m = new Map();
   const row = (n, c) => { if (!m.has(n)) m.set(n, { name: n, crest: c, j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0 }); return m.get(n); };
@@ -307,13 +351,17 @@ const scTeam = v => String(v || '').split('|')[1] || '';
 const nz = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const scMatch = (pick, who) => { const a = nz(pick), b = nz(who); return !!a && !!b && (a === b || b.endsWith(' ' + a) || a.endsWith(' ' + b)); };
 function scResult(g, picks) {   // null = sem escolha · wait = aguardando · hit · miss
+  return null;   // escolha de artilheiro removida
   const v = picks[scKey(g)]; if (!v || !isFeat(g)) return null;
   if (!g.done || !Array.isArray(g.goals)) return 'wait';
   return g.goals.some(n => scMatch(scName(v), n)) ? 'hit' : 'miss';
 }
 const scPts = (g, picks) => scResult(g, picks) === 'hit' ? SC_BONUS : 0;
+/* visitante que vence: palpitou vitória de quem joga fora e o visitante venceu -> +1 (bônus fixo, não dobra nos destaques) */
+const awayPts = (g, picks) => { const p = picks[g.id]; return p && g.done && p[1] > p[0] && g.as > g.hs ? AWAY_BONUS : 0; };
+const bonus = (g, picks) => scPts(g, picks) + awayPts(g, picks);
 const mult = g => isFeat(g) ? FEAT_X : 1;
-const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0) * mult(g) + scPts(g, picks), 0);
+const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0) * mult(g) + bonus(g, picks), 0);
 function stats(picks) {
   let ex = 0, win = 0, miss = 0;
   games().forEach(g => { const p = points(picks[g.id], g); if (p === 3) ex++; else if (p === 1) win++; else if (p === 0) miss++; });
@@ -346,21 +394,21 @@ function groupPicks(g, forceOpen) {   // palpites dos outros só aparecem depois
   if (!g.done) return `<p class="amigos lock">🔒 ${all.length} ${all.length === 1 ? 'palpite' : 'palpites'} — os palpites dos outros aparecem quando o jogo terminar.</p>`;
   all.sort((a, b) => (b.id === state.me?.id) - (a.id === state.me?.id));
   return `<details class="amigos" data-g="${g.id}" ${forceOpen || state.openG?.has(g.id) ? 'open' : ''}><summary>Palpites da galera (${all.length})</summary><ul>${all.map(p => {
-    const pt = points(p.picks[g.id], g), sr = scResult(g, p.picks), sv = p.picks[scKey(g)];
+    const pt = points(p.picks[g.id], g), sr = null, sv = null;
     const tag = sv && isFeat(g) ? `<span class="sc-tag ${sr || ''}">⚽ ${esc(scName(sv))}${scTeam(sv) ? ' · ' + esc(scTeam(sv)) : ''}${sr === 'hit' ? ' ✓ +' + SC_BONUS : sr === 'miss' ? ' ✗' : ''}</span>` : '';
-    return `<li><span class="tn">${avatarOf(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g) + scPts(g, p.picks)}</span>`}${tag}${rxRow(g, p)}</li>`; }).join('')}</ul></details>`;
+    return `<li><span class="tn">${avatarOf(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g) + bonus(g, p.picks)}</span>`}${tag}${rxRow(g, p)}</li>`; }).join('')}</ul></details>`;
 }
 const verdict = pt => pt === 3 ? '<span class="vd v3">✓ Cravou</span>' : pt === 1 ? '<span class="vd v1">✓ Acertou o vencedor</span>' : pt === 0 ? '<span class="vd v0">✗ Errou</span>' : '<span class="vd vw">⏳ Aguardando</span>';
 function picksPanel(r) {
   const own = r.id === state.me?.id;
-  const all = games().filter(g => r.picks[g.id] || (isFeat(g) && r.picks[scKey(g)])), hidden = own ? 0 : all.filter(g => !g.done).length;
+  const all = games().filter(g => r.picks[g.id]), hidden = own ? 0 : all.filter(g => !g.done).length;
   const list = all.filter(g => own || g.done).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
   const st = stats(r.picks), pts = ptsOf(r);
-  const sum = `<div class="psum"><span><b>${pts}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${st.win}</b> vencedor</span><span><b>${st.miss}</b> erros</span><span><b>${games().filter(g => scResult(g, r.picks) === 'hit').length}</b> ⚽ artilheiros</span></div>`;
+  const sum = `<div class="psum"><span><b>${pts}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${st.win}</b> vencedor</span><span><b>${st.miss}</b> erros</span></div>`;
   return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${avatarOf(r)}Palpites de ${esc(r.name)}${own ? ' (você)' : ''}</h3>${sum}${list.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th>Resultado</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
-    const p = r.picks[g.id], pt = points(p, g), sv = isFeat(g) ? r.picks[scKey(g)] : null, sr = scResult(g, r.picks);
+    const p = r.picks[g.id], pt = points(p, g), sv = null, sr = null;
     const stag = sv ? `<br><small class="sc-tag-s ${sr || ''}">⚽ ${esc(scName(sv))}${sr === 'hit' ? ' ✓ +' + SC_BONUS : sr === 'miss' ? ' ✗' : ''}</small>` : '';
-    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">${RN(g.round)}</small></td><td class="n">${p ? esc(p[0]) + ' × ' + esc(p[1]) : '—'}${stag}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${p ? verdict(pt) : '<span class="vd vw">só artilheiro</span>'}</td><td class="n">${!g.done ? '…' : '+' + ((pt || 0) * mult(g) + scPts(g, r.picks))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
+    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">${RN(g.round)}</small></td><td class="n">${p ? esc(p[0]) + ' × ' + esc(p[1]) : '—'}${stag}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${p ? verdict(pt) : '<span class="vd vw">só artilheiro</span>'}</td><td class="n">${!g.done ? '…' : '+' + ((pt || 0) * mult(g) + bonus(g, r.picks))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
 }
 
 const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
@@ -377,7 +425,7 @@ async function refreshLive() {
     const r = await fetch(lfile('jogos')); if (!r.ok) return;
     const list = (await r.json()).matches; if (!Array.isArray(list) || lg !== state.league) return;
     const antes = sigJogos(), fim = games().filter(g => g.done).length, gols = {}; games().forEach(g => { gols[g.id] = g.goals; });
-    state.all = { ts: Date.now(), g: semRegredir(games(), list.map(norm)) };
+    state.all = { ts: Date.now(), g: semRegredir(games().map(unov), applyOvList(list.map(norm), lg)) };
     games().forEach(g => { if (g.goals == null && gols[g.id]) g.goals = gols[g.id]; });
     await fetchGoals(); if (lg !== state.league) return;
     store.set('games.' + lg, state.all);
@@ -398,8 +446,8 @@ const crest = u => u ? `<div class="crest">${badge(u)}</div>` : '';
 /* ---------- detalhes do jogo: forma, posição e em quem a galera apostou ---------- */
 let tblMemo = { k: '', rows: [] };
 function tblRows() {
-  const k = [state.league, state.all.ts, state.tbl?.length || 0, games().filter(g => g.done).length].join('|');
-  if (tblMemo.k !== k) tblMemo = { k, rows: state.tbl?.length ? state.tbl : computeTable() };
+  const k = [state.league, state.all.ts, state.tbl?.length || 0, games().filter(g => g.done).length, ovDoneAny()].join('|');
+  if (tblMemo.k !== k) tblMemo = { k, rows: tableRows() };
   return tblMemo.rows;
 }
 function crowd(g) {   // % da galera em casa / empate / fora — aparece a qualquer hora, sem dizer quem votou
@@ -416,8 +464,8 @@ function crowd(g) {   // % da galera em casa / empate / fora — aparece a qualq
     <div class="cleg">${seg('h', ph, g.home)}${seg('d', pd, 'Empate')}${seg('a', pa, g.away)}</div>
     <p class="ci-note">${n} ${n === 1 ? 'palpite' : 'palpites'}${locked ? ` · placar mais votado: <b>${esc(top[0])}</b> (${top[1]} ${top[1] === 1 ? 'voto' : 'votos'})` : ' · só as porcentagens aparecem antes do jogo'}${mk ? ' · seu palpite está destacado' : ''}</p>`;
 }
-function scCrowd(g) {   // artilheiro mais votado (anônimo)
-  if (!isFeat(g)) return '';
+function scCrowd(g) {
+  return '';
   const m = new Map(); let n = 0;
   Object.values(state.players).forEach(p => { const v = p.picks[scKey(g)]; if (!v) return; n++;
     const k = nz(scName(v)) + '|' + scTeam(v), e = m.get(k) || { name: scName(v), team: scTeam(v), c: 0 }; e.c++; m.set(k, e); });
@@ -442,7 +490,7 @@ function matchInfo(g) {
     <h5 class="ci-title">Em quem a galera apostou</h5>${crowd(g)}</div></details>`;
 }
 function card(g, i = 0) {
-  const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
+  const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = bonus(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const st = g.done ? '<span class="st">Encerrado</span>' : atrasado(g) ? '<span class="st late" title="Jogo de uma rodada anterior que ainda não foi disputado">⏳ Em atraso</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : locked ? ((Date.now() - g.when) / 60000 >= 5 && Date.now() - g.when < 4 * 3600e3 ? '<span class="st late" title="O horário já passou, mas ainda não chegou o placar. Pode ser atraso no jogo ou nos dados.">⏳ Em atraso</span>' : '<span class="st live"><i class="dot"></i>Em andamento</span>') : '';
@@ -456,7 +504,7 @@ function card(g, i = 0) {
         <input type="number" inputmode="numeric" min="0" max="30" data-a="${g.id}" value="${dv ? dv[1] : p ? p[1] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.away)}">
       </div>`;
   let foot;
-  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p || sb ? (pts === 3 ? '🎯 ' : '') + '+' + pv + ' pt' + (pv === 1 ? '' : 's') : 'sem palpite'}</span>`;
+  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}${awayPts(g, myPicks()) ? ' <em class="awtag">🚌 +' + AWAY_BONUS + ' visitante</em>' : ''}</span><span class="pts p${pts ?? 0}">${p || sb ? (pts === 3 ? '🎯 ' : '') + '+' + pv + ' pt' + (pv === 1 ? '' : 's') : 'sem palpite'}</span>`;
   else if (locked) foot = `<span>Palpites fechados${p ? ` · seu palpite ${p[0]} × ${p[1]}` : ''}</span>`;
   else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
   return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}
@@ -466,7 +514,7 @@ function card(g, i = 0) {
 }
 
 function scBlock(g) {
-  if (!isFeat(g)) return '';
+  return '';
   const v = myPicks()[scKey(g)], locked = Date.now() >= g.when || g.done, res = scResult(g, myPicks());
   if (!v && locked && state.me) return `<div class="scpick off" data-gid="${g.id}"><div class="sc-h"><span>⚽ Cravada no artilheiro</span><b>+${SC_BONUS}</b></div><p class="sc-none">Você não escolheu um jogador neste jogo.</p></div>`;
   const nm = scName(v), tm = scTeam(v), cu = tm === g.home ? g.hb : tm === g.away ? g.ab : '';
@@ -551,7 +599,7 @@ function openGd(gid) {
 function closeGd() { const d = $('#gddlg'); if (d) d.hidden = true; state.gd = ''; document.body.classList.remove('noscroll'); }
 function featInfo(r) {
   const f = games().filter(g => g.round === r && isFeat(g)); if (!f.length) return '';
-  return `<div class="featinfo">🔥 <b>${f.length === 1 ? 'Jogo em destaque' : f.length + ' jogos em destaque'}</b> nesta rodada: pontos em dobro (placar exato = ${3 * FEAT_X} pts, vencedor ou empate = ${FEAT_X} pts). Escolha também <b>1 jogador</b>: se ele marcar, <b>+${SC_BONUS} pts</b> extras. ${f.map(g => `<span>${esc(g.home)} × ${esc(g.away)}</span>`).join('')}</div>`;
+  return `<div class="featinfo">🔥 <b>${f.length === 1 ? 'Jogo em destaque' : f.length + ' jogos em destaque'}</b> nesta rodada: pontos em dobro (placar exato = ${3 * FEAT_X} pts, vencedor ou empate = ${FEAT_X} pts). ${f.map(g => `<span>${esc(g.home)} × ${esc(g.away)}</span>`).join('')}</div>`;
 }
 function lateBanner() {
   const l = games().filter(g => atrasado(g) && g.when > Date.now()).sort((a, b) => a.when - b.when); if (!l.length) return '';
@@ -620,7 +668,7 @@ function renderTimes() {
   if (!state.team || !ts.some(t => t[0] === state.team)) state.team = ts[0][0];
   const mineG = games().filter(g => g.home === state.team || g.away === state.team).sort((a, b) => a.when - b.when);
   const next = mineG.filter(g => !g.done), past = mineG.filter(g => g.done).reverse().slice(0, 5);
-  const crest = ts.find(t => t[0] === state.team)[1], rows = state.tbl?.length ? state.tbl : computeTable(), tr = rows.find(r => r.name === state.team);
+  const crest = ts.find(t => t[0] === state.team)[1], rows = tableRows(), tr = rows.find(r => r.name === state.team);
   $('#v-times').innerHTML = `<div class="tpick" id="tpick">
     <button class="tsel" data-tmenu aria-expanded="false" aria-label="Escolher time"><span class="burger"><i></i><i></i><i></i></span>${badge(crest, 'mini')}<b>${esc(state.team)}</b><small>Trocar time</small></button>
     <div class="tmenu"><div class="tmenu-in"><div class="tgrid">${ts.map(([n, b], i) =>
@@ -635,7 +683,7 @@ function renderTimes() {
 const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function zoneInfo() { const Z = LEAGUES[state.league].zones; return { cond: () => false, zone: pos => Z.find(z => z.from ? pos >= z.from : pos <= z.to)?.k || '' }; }
 function renderClass() {
-  const official = state.tbl?.length > 0, rows = official ? state.tbl : computeTable();
+  const official = !!state.tbl?.length && !ovDoneAny(), rows = tableRows();
   if (!rows.length) { $('#v-class').innerHTML = '<div class="empty">Carregando classificação…</div>'; return; }
   const zi = zoneInfo(rows), next = {}; // próximo jogo de cada time
   games().filter(g => !g.done).sort((a, b) => a.when - b.when).forEach(g => {
@@ -686,7 +734,7 @@ function loginPanel() {
     <input type="password" id="pin" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
     <label style="margin-top:10px">♥ Time do coração · La Liga</label>${favSelect('Escolher meu time ♥', 'pd')}<label style="margin-top:10px">♥ Time do coração · Premier League</label>${favSelect('Escolher meu time ♥', 'pl')}
     <p style="color:var(--mute);font-size:14px;margin:10px 0 0">Primeira vez? Digite um nome e um PIN para criar sua conta. Para voltar de outro aparelho, use os mesmos.</p>
-    <div class="acts"><button class="btn" id="login">Entrar</button></div>
+    <div class="acts"><button class="btn" id="login">Entrar</button><button type="button" class="btn ghost" data-pin="forgotshow">Esqueci o PIN</button></div>
     <p id="lerr" style="color:var(--bad);margin:8px 0 0"></p></div>`;
 }
 /* ---------- grupos (privados: só aparecem para quem tem a senha) ---------- */
@@ -768,8 +816,8 @@ function renderGrupos() {
         <a class="btn" href="https://wa.me/?text=${encodeURIComponent(inviteText(sel.code))}" target="_blank" rel="noopener">WhatsApp</a>
         <button class="btn ghost" data-gleave="${esc(sel.code)}">Sair</button></span></div>
       ${podium(sel.rows)}
-      <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Erros</th><th class="n" title="Artilheiros cravados">⚽</th><th class="n">Pts</th></tr></thead><tbody>
-      ${sel.rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${rz(i, sel.rows.length, sel.rows[0]?.pts)}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n">${r.miss}</td><td class="n">${r.sc}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+      <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Erros</th><th class="n">Pts</th></tr></thead><tbody>
+      ${sel.rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${rz(i, sel.rows.length, sel.rows[0]?.pts)}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n">${r.miss}</td><td class="n big">${r.pts}</td></tr>`).join('')}
       </tbody></table></div></div>
       ${rzLegend(sel.rows.length, sel.rows[0]?.pts)}<p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites. Os palpites dos outros só aparecem depois que o jogo termina.</p>${who ? picksPanel(who) : ''}`;
   } else {
@@ -786,7 +834,7 @@ function renderGrupos() {
 
 /* pontos só dos jogos de uma rodada (mesma regra: 3 / 1 / x2 nos destaques) */
 function ptsRound(picks, r) {
-  return games().filter(g => g.round === r).reduce((s, g) => s + (points(picks[g.id], g) || 0) * mult(g) + scPts(g, picks), 0);
+  return games().filter(g => g.round === r).reduce((s, g) => s + (points(picks[g.id], g) || 0) * mult(g) + bonus(g, picks), 0);
 }
 function statsRound(picks, r) {
   let ex = 0, win = 0, miss = 0, played = 0;
@@ -796,8 +844,8 @@ function statsRound(picks, r) {
   });
   return { ex, win, miss, played };
 }
-function rankRows() {
-  const mode = state.rankMode || 'geral';
+function rankRows(modeArg) {
+  const mode = modeArg || state.rankMode || 'geral';
   const r = state.round || currentRound();
   let rows = Object.values(state.players).map(p => {
     const st = mode === 'rodada' ? statsRound(p.picks, r) : stats(p.picks);
@@ -844,7 +892,6 @@ function renderRanking() {
       <small class="rk-team">${esc(teamOf(p) || '—')}</small>
       <strong class="rk-score">${metricVal(p)}</strong>
       <span class="rk-unit">${metricLabel}</span>
-      ${p.sc ? `<small class="rk-sc" title="Artilheiros cravados">⚽ ${p.sc}</small>` : ''}
     </button>`;
   }).join('')}</div>` : '';
 
@@ -854,7 +901,7 @@ function renderRanking() {
     return `<button type="button" class="rk-row${p.id === state.me?.id ? ' me' : ''} ${rz(pos - 1, rows.length, rows[0]?.pts)}" data-who="${esc(p.id)}" style="--i:${Math.min(i, 12)}">
       <span class="rk-pos">${pos}</span>
       <span class="rk-who">${avatarOf(p)}<span class="rn"><b>${esc(p.name)}</b>${teamOf(p) ? `<small class="rt">${esc(teamOf(p))}</small>` : ''}</span></span>
-      <span class="rk-stats"><i title="Cravadas">🎯 ${p.ex}</i><i title="Vencedor">✓ ${p.win}</i><i title="Artilheiros cravados">⚽ ${p.sc}</i></span>
+      <span class="rk-stats"><i title="Cravadas">🎯 ${p.ex}</i><i title="Vencedor">✓ ${p.win}</i></span>
       <span class="rk-bar" aria-hidden="true"><i style="width:${bar}%"></i></span>
       <span class="rk-pts">${metricVal(p)}<small>${mode === 'pct' ? '' : metricLabel}</small></span>
     </button>`;
@@ -864,7 +911,7 @@ function renderRanking() {
     <div class="rk-me-left"><span class="rk-me-pos">${mePos}º</span>
       <div><b>${esc(meRow.name)}</b><small>${mePos === 1 ? 'Você lidera o bolão 👑' : mePos <= 3 ? 'Você está no pódio 🔥' : `Você · ${meRow.pts} pts`}</small></div>
     </div>
-    <div class="rk-me-nums"><span><b>${meRow.pts}</b> pts</span><span><b>${meRow.ex}</b> cravadas</span><span><b>${meRow.win}</b> vencedor</span><span><b>${meRow.sc}</b> ⚽ artilheiros</span></div>
+    <div class="rk-me-nums"><span><b>${meRow.pts}</b> pts</span><span><b>${meRow.ex}</b> cravadas</span><span><b>${meRow.win}</b> vencedor</span></div>
   </div>` : '';
 
   const filters = `<div class="rk-filters" role="tablist" aria-label="Tipo de ranking">
@@ -877,7 +924,7 @@ function renderRanking() {
     ? `<p class="rk-sub">Ordenado por <b>placares cravados</b> · em empate vale o total de pontos</p>`
     : mode === 'pct'
     ? `<p class="rk-sub">% de jogos com pelo menos o vencedor certo (entre os que você palpitou e já acabaram)</p>`
-    : `<p class="rk-sub">Placar certo <b>3 pts</b> · vencedor/empate <b>1 pt</b> · jogo em destaque <b>x2</b></p>`;
+    : `<p class="rk-sub">Placar certo <b>3 pts</b> · vencedor/empate <b>1 pt</b> · 🚌 visitante que vence <b>+1</b> · jogo em destaque <b>x2</b></p>`;
 
   $('#v-ranking').innerHTML = cloudBanner() + `
   <section class="rk-hero">
@@ -901,12 +948,12 @@ function allPicksView() {
   const rounds = [...new Set(games().map(g => g.round).filter(Boolean))].sort((a, b) => a - b), cur = currentRound();
   if (!state.apOpen) state.apOpen = new Set([cur]);
   const all = games().filter(g => p.picks[g.id]), tot = ptsOf(p), st = stats(p.picks);
-  const head = `<div class="psum ap-sum"><span><b>${all.length}</b> palpites</span><span><b>${tot}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${games().filter(g => scResult(g, p.picks) === 'hit').length}</b> ⚽ artilheiros</span></div>`;
+  const head = `<div class="psum ap-sum"><span><b>${all.length}</b> palpites</span><span><b>${tot}</b> pts</span><span><b>${st.ex}</b> cravadas</span></div>`;
   const body = rounds.map(r => {
-    const gl = games().filter(g => g.round === r).sort((a, b) => a.when - b.when), mine_ = gl.filter(g => p.picks[g.id] || (isFeat(g) && p.picks[scKey(g)]));
+    const gl = games().filter(g => g.round === r).sort((a, b) => a.when - b.when), mine_ = gl.filter(g => p.picks[g.id]);
     const pts = ptsRound(p.picks, r), miss = gl.filter(g => !g.done && Date.now() < g.when && !p.picks[g.id]).length;
     const rows = mine_.map(g => {
-      const pk = p.picks[g.id], pt = points(pk, g), sv = isFeat(g) ? p.picks[scKey(g)] : null, sr = scResult(g, p.picks), tot_ = g.done ? (pt || 0) * mult(g) + scPts(g, p.picks) : null;
+      const pk = p.picks[g.id], pt = points(pk, g), sv = null, sr = null, tot_ = g.done ? (pt || 0) * mult(g) + bonus(g, p.picks) : null;
       const tag = sv ? `<small class="sc-tag-s ${sr || ''}">⚽ ${esc(scName(sv))}${sr === 'hit' ? ' ✓ +' + SC_BONUS : sr === 'miss' ? ' ✗' : ''}</small>` : '';
       return `<li class="ap-g ${g.done ? (pt === 3 ? 'h3' : pt === 1 ? 'h1' : 'h0') : ''}"><div class="ap-t"><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span><b class="ap-pk">${pk ? esc(pk[0]) + ' × ' + esc(pk[1]) : '—'}</b><span class="tn r">${esc(g.away)}${badge(g.ab, 'mini')}</span></div>
         <div class="ap-m"><small>${g.done ? 'Real ' + g.hs + ' × ' + g.as : esc(fmt(g.when))}${isFeat(g) ? ' · 🔥 x2' : ''}</small>${tag}${tot_ === null ? '' : `<span class="pts p${pt === 3 ? 3 : pt === 1 ? 1 : 0}">+${tot_}</span>`}</div></li>`;
@@ -982,6 +1029,7 @@ function render() {
   else if (state.view === 'art') renderArt();
   else if (state.view === 'grupos') renderGrupos();
   else if (state.view === 'usuario') renderUsuario();
+  else if (state.view === 'hall') renderHall();
   else renderRanking();
   if (state.gd && $('#gddlg') && !$('#gddlg').hidden) fillGd();
 }
@@ -989,7 +1037,7 @@ function renderSafe() { // não apaga o que a pessoa está digitando
   if (document.activeElement?.matches?.('input,textarea,select')) { setPts(); return; }
   render();
 }
-const VIEWS = ['jogos', 'times', 'class', 'art', 'ranking', 'grupos', 'usuario'];
+const VIEWS = ['jogos', 'times', 'class', 'art', 'hall', 'ranking', 'grupos', 'usuario'];
 function swapView(v, dir) {
   state.view = v; play(String(dir || ''));
   document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -999,7 +1047,7 @@ function swapView(v, dir) {
   render(); centerTab();
 }
 /* ---------- menu hambúrguer (Jogos, Classificação, Artilharia) ---------- */
-const HM_NAMES = { jogos: 'Jogos', class: 'Classificação', art: 'Artilharia' };
+const HM_NAMES = { jogos: 'Jogos', class: 'Classificação', art: 'Artilharia', hall: 'Hall da Fama' };
 function syncMenu(v) {
   const inside = v in HM_NAMES;
   document.querySelectorAll('[data-hm]').forEach(b => { b.classList.toggle('on', inside); const l = b.querySelector('.hm-l'); if (l) l.textContent = inside ? HM_NAMES[v] : 'Futebol'; });
@@ -1067,9 +1115,10 @@ function show(v) {
 function renderUsuario() {
   const box = $('#v-usuario'), m = state.me;
   const hero = `<section class="rk-hero"><div class="rk-hero-txt"><h2>Usuário</h2><p>${m ? esc(m.name) : 'Entre para palpitar'}</p></div><div class="rk-hero-orb" aria-hidden="true"><span>👤</span></div></section>`;
-  if (!m) { box.innerHTML = cloudBanner() + hero + loginPanel(); return; }
-  const mode = state.userMode === 'palpites' ? 'palpites' : 'perfil';
-  const items = [['perfil', 'Perfil', 'Foto, time e conta'], ['palpites', 'Meus palpites', 'Todas as rodadas']];
+  if (!m) { box.innerHTML = cloudBanner() + hero + (state.forgot ? forgotPanel() : loginPanel()); return; }
+  const mode = state.userMode === 'palpites' ? 'palpites' : (state.userMode === 'admin' && isAdmin() ? 'admin' : 'perfil');
+  const items = [['perfil', 'Perfil', 'Foto, time, PIN e conta'], ['palpites', 'Meus palpites', 'Todas as rodadas']];
+  if (isAdmin()) items.push(['admin', '🛠 Admin', 'Painel do administrador']);
   const bar = `<div class="rk-filters">
     <button type="button" class="rk-f on" data-rmenu aria-haspopup="true" aria-expanded="false">${items.find(x => x[0] === mode)[1]}</button>
     <button type="button" class="rk-f-more on" data-rmenu aria-haspopup="true" aria-expanded="false" aria-label="Menu do usuário">☰</button>
@@ -1078,7 +1127,8 @@ function renderUsuario() {
     ${items.map(([id, lab, tip]) => `<button type="button" role="menuitem" data-umode="${id}" class="${mode === id ? 'on' : ''}">${lab}<small style="opacity:.7;font-weight:500"> — ${esc(tip)}</small></button>`).join('')}
   </div>`;
   let body;
-  if (mode === 'palpites') body = `<p class="rk-sub">Todos os <b>seus palpites</b>, rodada por rodada · toque na rodada para abrir</p>` + allPicksView();
+  if (mode === 'admin') body = renderAdmin();
+  else if (mode === 'palpites') body = `<p class="rk-sub">Todos os <b>seus palpites</b>, rodada por rodada · toque na rodada para abrir</p>` + allPicksView();
   else {
     const ph = photoOf(m), rows = rankRows(), me = rows.find(x => x.id === m.id), pos = me ? rows.indexOf(me) + 1 : 0;
     body = `<div class="panel uprof">
@@ -1090,9 +1140,10 @@ function renderUsuario() {
       <div class="acts"><button type="button" class="btn" data-photo>${ph ? 'Trocar foto' : 'Adicionar foto'}</button>${ph ? '<button type="button" class="btn ghost" data-photorm>Remover foto</button>' : ''}</div>
       <p class="uhint">A foto e os times são opcionais. Todos veem ela no ranking.</p>
       <label style="margin-top:14px">♥ Time do coração · La Liga</label>${favSelect('Escolher meu time ♥', 'pd')}<label style="margin-top:10px">♥ Time do coração · Premier League</label>${favSelect('Escolher meu time ♥', 'pl')}
+      ${secPanel()}
       <div class="acts" style="margin-top:14px"><button class="btn ghost" id="logout">Sair</button></div></div>`;
   }
-  box.innerHTML = cloudBanner() + hero + bar + body;
+  box.innerHTML = cloudBanner() + hero + bar + (m.mustPin && mode !== 'perfil' ? `<div class="panel pinwarn">🔑 Seu PIN foi redefinido pelo administrador. <button class="btn" data-umode="perfil" style="margin-left:8px">Criar novo PIN</button></div>` : '') + body;
 }
 function setPhoto(v) {
   const m = state.me; if (!m) return;
@@ -1131,9 +1182,210 @@ function setLeague(lg) {
   state.all = store.get('games.' + lg, { ts: 0, g: [] }); state.tbl = store.get('tbl.' + lg, null);
   state.scorers = store.get('scorers.' + lg, []); state.squads = store.get('squads.' + lg, {});
   state.team = store.get('team.' + lg, ''); state.who = ''; state.draft = {}; state.apOpen = null; state.gd = ''; state.loading = false;
+  applyOvAll(); state.adm.round = 0;
   state.round = games().length ? currentRound() : 0;
   syncLeagueUI(); setStatus('');
   scrollTo({ top: 0, behavior: 'instant' }); play(); render(); bootstrap();
+}
+
+/* ---------- administrador: ajustes dos jogos, Hall da Fama e PINs ---------- */
+function admErr(e) {
+  return e?.code === 'permission-denied' ? 'O Firestore não liberou a coleção "' + ADM_COL + '". Publique a regra dessa coleção (veja as instruções) e tente de novo.' : cloudMsg(e);
+}
+function startAdmin() {
+  if (!cloud.admListen) return;
+  const fail = e => { state.adm.err = admErr(e); renderSafe(); };
+  cloud.admListen(list => {
+    const ov = { pd: {}, pl: {} }, hall = [];
+    list.forEach(d => { const m = /^ov_(pd|pl)$/.exec(d.id); if (m) ov[m[1]] = d.games || {}; else if (d.id.startsWith('hall_')) hall.push(d); });
+    hall.sort((a, b) => String(b.season).localeCompare(String(a.season)) || (a.league === 'pd' ? -1 : 1));
+    state.adm.ov = ov; state.adm.hall = hall; state.adm.err = '';
+    applyOvAll(); renderSafe();
+  }, fail).catch(fail);
+}
+const seasonLbl = s => s + '/' + String((+s + 1) % 100).padStart(2, '0');
+const toLocalDT = ms => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+/* ----- Hall da Fama (todo mundo vê; só o admin registra/apaga) ----- */
+function hallCard(h) {
+  const L = LEAGUES[h.league]; if (!L) return '';
+  const del = isAdmin() && state.adm.ok ? `<button class="x" data-adm="delhall" data-id="${esc(h.id)}" title="Apagar do Hall da Fama" aria-label="Apagar">🗑</button>` : '';
+  const rows = (h.podium || []).map((p, i) => { const cur = state.players[p.id];
+    return `<li class="hf-r hf-${i + 1}"><span class="hf-m">${['🥇', '🥈', '🥉'][i]}</span><span class="tn">${cur ? avatarOf(cur) : ''}<b>${esc(cur?.name || p.name)}</b></span><span class="hf-p">${esc(p.pts)} pts</span></li>`; }).join('');
+  const dt = h.ts ? new Date(h.ts).toLocaleDateString('pt-BR') : '';
+  return `<article class="hf-card"><header><i class="lgdot ${h.league}"></i><b>${esc(L.name)}</b>${del}</header><ul>${rows}</ul><small>${h.n || 0} ${h.n === 1 ? 'jogador' : 'jogadores'}${dt ? ' · registrado em ' + dt : ''}</small></article>`;
+}
+function renderHall() {
+  const H = state.adm.hall, box = $('#v-hall');
+  const hero = `<section class="rk-hero"><div class="rk-hero-txt"><h2>Hall da Fama</h2><p>${H.length ? 'O pódio de cada temporada' : 'A história do bolão'}</p></div><div class="rk-hero-orb" aria-hidden="true"><span>🏛️</span></div></section>`;
+  const err = state.adm.err && isAdmin() ? `<div class="panel" style="border-color:var(--bad)">⚠ ${esc(state.adm.err)}</div>` : '';
+  if (!H.length) { box.innerHTML = cloudBanner() + err + hero + `<div class="empty">Quando uma temporada termina, o pódio de cada liga fica guardado aqui para sempre.<br><small>A primeira entrada aparece no fim da temporada ${seasonLbl(SEASON)}.</small></div>`; return; }
+  const tally = {};
+  H.forEach(h => (h.podium || []).forEach((p, i) => { const t = (tally[p.id] ||= { id: p.id, name: p.name, c: [0, 0, 0] }); t.c[i]++; }));
+  const tab = Object.values(tally).sort((a, b) => b.c[0] - a.c[0] || b.c[1] - a.c[1] || b.c[2] - a.c[2] || a.name.localeCompare(b.name, 'pt'));
+  const seasons = [...new Set(H.map(h => h.season))];
+  box.innerHTML = cloudBanner() + err + hero + `<div class="panel" style="padding:6px 8px"><h3 class="hf-h">🏆 Quadro de campeões</h3><div style="overflow-x:auto"><table><thead><tr><th>Jogador</th><th class="n">🥇</th><th class="n">🥈</th><th class="n">🥉</th></tr></thead><tbody>${tab.map(t => { const cur = state.players[t.id];
+      return `<tr class="${t.id === state.me?.id ? 'me' : ''}"><td><span class="tn">${cur ? avatarOf(cur) : ''}${esc(cur?.name || t.name)}</span></td><td class="n">${t.c[0]}</td><td class="n">${t.c[1]}</td><td class="n">${t.c[2]}</td></tr>`; }).join('')}</tbody></table></div></div>`
+    + seasons.map(s => `<h3 class="hf-h">Temporada ${esc(seasonLbl(s))}</h3><div class="hf-grid">${H.filter(h => h.season === s).map(hallCard).join('')}</div>`).join('');
+}
+
+/* ----- painel do administrador (aba Usuário > Admin) ----- */
+function admRow(g) {
+  const o = ovOf(state.league)[g.id] || {}, m = o.m || 'auto', raw = unov(g), has = !!(o.m && o.m !== 'auto') || !!o.goals?.length;
+  const hs = m === 'done' ? o.hs : raw.done ? raw.hs : '', as = m === 'done' ? o.as : raw.done ? raw.as : '';
+  const st = g.done ? 'Encerrado' : g.adiado ? 'Adiado' : g.live ? 'Ao vivo' : 'Agendado';
+  const opt = (v, l) => `<option value="${v}" ${m === v ? 'selected' : ''}>${l}</option>`;
+  return `<li class="adm-g ${has ? 'has' : ''}" data-id="${esc(g.id)}">
+    <div class="adm-t"><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span><b>×</b><span class="tn">${badge(g.ab, 'mini')}${esc(g.away)}</span></div>
+    <small class="adm-s">${esc(fmt(g.when))} · ${st}${g.done ? ' ' + g.hs + '×' + g.as : ''}${g.__o ? ' · ⚙ ajustado' : ''}</small>
+    <div class="adm-f">
+      <select data-f="m" aria-label="Situação">${opt('auto', 'Automático (API)')}${opt('done', 'Encerrado com este placar')}${opt('adiado', 'Adiado (sem data)')}${opt('resched', 'Remarcado (nova data)')}</select>
+      <span class="adm-sc"><input type="number" min="0" max="30" inputmode="numeric" data-f="hs" value="${hs ?? ''}" aria-label="Gols ${esc(g.home)}"><b>×</b><input type="number" min="0" max="30" inputmode="numeric" data-f="as" value="${as ?? ''}" aria-label="Gols ${esc(g.away)}"></span>
+      <input type="datetime-local" data-f="when" value="${toLocalDT(o.when || g.when)}" aria-label="Data e hora">
+    </div>
+    <div class="acts"><button class="btn" data-adm="save" data-id="${esc(g.id)}">Salvar ajuste</button>${has ? `<button class="btn ghost" data-adm="clear" data-id="${esc(g.id)}">Voltar ao automático</button>` : ''}</div></li>`;
+}
+function renderAdmin() {
+  if (!isAdmin()) return '';
+  if (!state.adm.ok) return `<div class="panel"><h3 style="margin:0 0 4px">🛠 Painel do administrador</h3><p class="uhint">Só você vê isto. Confirme seu PIN para abrir.</p>
+    <label for="admpin" style="margin-top:10px">Seu PIN</label><input type="password" id="admpin" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+    <div class="acts"><button class="btn" data-adm="unlock">Abrir painel</button></div><p id="admerr" class="lerr" style="color:var(--bad);margin:8px 0 0"></p></div>`;
+  const lg = state.league, L = LEAGUES[lg], A = state.adm, gs = games();
+  const r = A.round || state.round || currentRound() || 1;
+  const list = gs.filter(g => g.round === r).sort((a, b) => a.when - b.when);
+  const nOv = Object.values(ovOf(lg)).filter(o => o && ((o.m && o.m !== 'auto') || o.goals?.length)).length;
+  const top = rankRows('geral').filter(x => x.pts > 0).slice(0, 3), reg = A.hall.find(h => h.id === `hall_${SEASON}_${lg}`);
+  const fin = gs.filter(g => g.done).length, all = gs.length && fin === gs.length;
+  const players = Object.values(state.players).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+  return `${A.err ? `<div class="panel" style="border-color:var(--bad)">⚠ ${esc(A.err)}</div>` : ''}
+  <div class="panel adm"><h3 class="adm-h">⚽ Jogos · ${esc(L.name)}${nOv ? ` <small>${nOv} ajuste${nOv > 1 ? 's' : ''} ativo${nOv > 1 ? 's' : ''}</small>` : ''}</h3>
+    <p class="uhint">Corrige o que a API errou, para todo mundo e na hora. Para trocar de liga, use o seletor lá em cima. <b>Encerrado</b> usa o placar digitado e já conta os pontos · <b>Adiado</b> tira o jogo da disputa · <b>Remarcado</b> muda a data · <b>Automático</b> volta a seguir a API.</p>
+    <div class="bar" style="margin:10px 0"><button class="nav" data-adm="rd" data-d="-1" ${r <= 1 ? 'disabled' : ''} aria-label="Rodada anterior">‹</button>
+      <select data-admround aria-label="Rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === r ? 'selected' : ''}>${RN(n)}</option>`).join('')}</select>
+      <button class="nav" data-adm="rd" data-d="1" ${r >= ROUNDS ? 'disabled' : ''} aria-label="Próxima rodada">›</button></div>
+    ${list.length ? `<ul class="adm-l">${list.map(admRow).join('')}</ul>` : '<div class="empty">Sem jogos nesta rodada.</div>'}</div>
+  <div class="panel adm"><h3 class="adm-h">🔑 Jogadores e PIN</h3>
+    <p class="uhint">Quem esqueceu o PIN: toque em <b>Redefinir PIN</b>, passe o PIN temporário para a pessoa e ela será obrigada a criar um novo ao entrar.</p>
+    ${A.last ? `<div class="adm-pin">PIN temporário de <b>${esc(A.last.name)}</b>: <strong>${esc(A.last.pin)}</strong> <button class="btn ghost" data-adm="copy">Copiar</button></div>` : ''}
+    <ul class="adm-pl">${players.map(p => `<li><span class="tn">${avatarOf(p)}${esc(p.name)}${p.rec ? ' <small title="Tem palavra de recuperação">🔑</small>' : ''}</span><button class="btn ghost" data-adm="resetpin" data-id="${esc(p.id)}">Redefinir PIN</button></li>`).join('') || '<li class="uhint">Ninguém entrou ainda.</li>'}</ul></div>
+  <div class="panel adm"><h3 class="adm-h">🏛️ Fim de temporada · ${esc(L.name)} ${esc(seasonLbl(SEASON))}</h3>
+    <p class="uhint">${all ? '✅ Todos os jogos terminaram.' : `${fin} de ${gs.length} jogos encerrados.`} Registre o pódio quando a liga acabar: ele vai para o Hall da Fama e fica guardado.</p>
+    ${top.length ? `<ol class="adm-pod">${top.map((x, i) => `<li>${['🥇', '🥈', '🥉'][i]} <b>${esc(x.name)}</b> <small>${x.pts} pts</small></li>`).join('')}</ol>` : '<p class="uhint">Ninguém pontuou ainda.</p>'}
+    <div class="acts"><button class="btn" data-adm="close" ${top.length ? '' : 'disabled'}>${reg ? 'Atualizar pódio no Hall da Fama' : 'Registrar pódio no Hall da Fama'}</button></div>
+    ${reg ? '<p class="uhint">Esta temporada já está registrada; registrar de novo substitui o pódio.</p>' : ''}
+    ${A.hall.length ? `<h4 class="adm-h2">Já registrados</h4><div class="hf-grid">${A.hall.map(h => `<div><small class="uhint">${esc(seasonLbl(h.season))}</small>${hallCard(h)}</div>`).join('')}</div>` : ''}</div>`;
+}
+async function admAction(t) {
+  const a = t.dataset.adm, lg = state.league, id = t.dataset.id;
+  if (!isAdmin()) return;
+  try {
+    if (a === 'unlock') {
+      const out = $('#admerr'); if (out) out.textContent = ''; t.disabled = true;
+      try { const ex = await cloud.get(ADMIN_ID);
+        if (!ex || ex.pin !== await hash(ADMIN_ID + ':' + ($('#admpin').value || ''))) throw new Error('PIN errado.');
+        state.adm.ok = true; }
+      catch (e) { if (out) out.textContent = e.code ? cloudMsg(e) : e.message; t.disabled = false; return; }
+      return render();
+    }
+    if (!state.adm.ok) return;
+    if (a === 'rd') { state.adm.round = Math.min(ROUNDS, Math.max(1, (state.adm.round || state.round || 1) + +t.dataset.d)); return render(); }
+    if (a === 'copy') { try { await navigator.clipboard.writeText(state.adm.last?.pin || ''); toast('PIN copiado ✓'); } catch { toast('PIN: ' + state.adm.last?.pin, true); } return; }
+    if (a === 'save') {
+      const li = t.closest('.adm-g'), v = f => li.querySelector(`[data-f="${f}"]`).value, m = v('m'), o = { m, t: Date.now() };
+      if (m === 'done') { if (v('hs') === '' || v('as') === '') throw new Error('Preencha o placar dos dois lados.'); o.hs = Math.min(30, Math.max(0, +v('hs') | 0)); o.as = Math.min(30, Math.max(0, +v('as') | 0)); }
+      if (m === 'resched') { const w = new Date(v('when')).getTime(); if (!w) throw new Error('Escolha a nova data e hora.'); o.when = w; }
+      const goals = [];
+      t.disabled = true;
+      if (m === 'auto' && !goals.length) { await cloud.admGameDel(lg, id); delete state.adm.ov[lg][id]; }
+      else { await cloud.admGame(lg, id, o); (state.adm.ov[lg] ||= {})[id] = o; }
+      applyOvAll(); toast('Ajuste salvo ✓ já vale para todos'); return render();
+    }
+    if (a === 'clear') { t.disabled = true; await cloud.admGameDel(lg, id); delete state.adm.ov[lg]?.[id]; applyOvAll(); toast('Voltou ao automático ✓'); return render(); }
+    if (a === 'resetpin') {
+      const p = state.players[id]; if (!p || !confirm(`Redefinir o PIN de "${p.name}"? O PIN atual dela deixa de valer.`)) return;
+      const tmp = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+      await cloud.meta(id, { pin: await hash(id + ':' + tmp), mustChangePin: true });
+      state.adm.last = { id, name: p.name, pin: tmp }; toast('PIN temporário criado ✓'); return render();
+    }
+    if (a === 'close') {
+      const rows = rankRows('geral').filter(x => x.pts > 0), top = rows.slice(0, 3); if (!top.length) throw new Error('Ninguém pontuou ainda nesta liga.');
+      if (!confirm(`Registrar o pódio da ${LEAGUES[lg].name} ${seasonLbl(SEASON)} no Hall da Fama?\n\n` + top.map((x, i) => `${i + 1}º ${x.name} — ${x.pts} pts`).join('\n'))) return;
+      t.disabled = true;
+      await cloud.admPut(`hall_${SEASON}_${lg}`, { season: SEASON, league: lg, ts: Date.now(), n: Object.keys(state.players).length,
+        podium: top.map(x => ({ id: x.id, name: x.name, pts: x.pts, ex: x.ex })) });
+      toast('Pódio guardado no Hall da Fama 🏛️'); return render();
+    }
+    if (a === 'delhall') { if (!confirm('Apagar esta entrada do Hall da Fama?')) return; await cloud.admDel(id); state.adm.hall = state.adm.hall.filter(h => h.id !== id); toast('Entrada apagada'); return render(); }
+  } catch (e) { toast('⚠ ' + (e.code ? admErr(e) : e.message), true); t.disabled = false; }
+}
+
+/* ----- PIN: trocar, palavra de recuperação e "esqueci o PIN" ----- */
+const okPin = p => /^\d{4}$/.test(p);
+const recHash = (id, w) => hash(id + ':rec:' + nz(w).replace(/ /g, ''));
+async function checkPin(id, pin) { const ex = await cloud.get(id); if (!ex || ex.pin !== await hash(id + ':' + pin)) throw new Error('PIN atual errado.'); return ex; }
+async function changePin(cur, nw, nw2) {
+  const m = state.me; if (!m) throw new Error('Entre primeiro.');
+  if (!okPin(cur)) throw new Error('Digite o PIN atual (4 números).');
+  if (!okPin(nw)) throw new Error('O novo PIN precisa ter 4 números.');
+  if (nw !== nw2) throw new Error('A confirmação não bate com o novo PIN.');
+  if (nw === cur) throw new Error('Escolha um PIN diferente do atual.');
+  await checkPin(m.id, cur);
+  const ph = await hash(m.id + ':' + nw); await cloud.meta(m.id, { pin: ph, mustChangePin: false });
+  m.mustPin = false; store.set('me', m); const p = mine(); if (p) { p.pin = ph; p.mustChangePin = false; }
+}
+async function setRecovery(pin, word) {
+  const m = state.me; if (!m) throw new Error('Entre primeiro.');
+  if (nz(word).replace(/ /g, '').length < 5) throw new Error('Use uma palavra ou frase com pelo menos 5 letras.');
+  await checkPin(m.id, pin);
+  const h = await recHash(m.id, word); await cloud.meta(m.id, { rec: h }); const p = mine(); if (p) p.rec = h;
+}
+async function recoverPin(name, word, nw) {
+  const id = slug((name || '').trim().slice(0, 20)); if (!id) throw new Error('Digite seu nome.');
+  if (!okPin(nw)) throw new Error('O novo PIN precisa ter 4 números.');
+  const ex = await cloud.get(id);
+  if (!ex) throw new Error('Nome ou palavra de recuperação incorretos.');
+  if (!ex.rec) throw new Error('Esta conta não tem palavra de recuperação. Peça ao administrador para redefinir seu PIN.');
+  if (ex.rec !== await recHash(id, word)) throw new Error('Nome ou palavra de recuperação incorretos.');
+  await cloud.meta(id, { pin: await hash(id + ':' + nw), mustChangePin: false });
+}
+function secPanel() {
+  const m = state.me, must = !!m.mustPin, rec = !!mine()?.rec, op = k => must && k === 'pin' || state.secOpen.has(k) ? 'open' : '';
+  return `<div class="secs">
+    <details class="sec" data-sec="pin" ${op('pin')}><summary>🔒 Trocar PIN${must ? ' <em class="secwarn">obrigatório</em>' : ''}</summary>
+      ${must ? '<p class="uhint warn">O administrador redefiniu seu PIN. Use o PIN temporário como “PIN atual” e crie um novo.</p>' : ''}
+      <label for="pin0" style="margin-top:8px">PIN atual</label><input type="password" id="pin0" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+      <label for="pin1" style="margin-top:8px">Novo PIN (4 números)</label><input type="password" id="pin1" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+      <label for="pin2" style="margin-top:8px">Repita o novo PIN</label><input type="password" id="pin2" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+      <div class="acts"><button type="button" class="btn" data-pin="change">Salvar novo PIN</button></div><p id="pinerr" class="lerr"></p></details>
+    <details class="sec" data-sec="rec" ${op('rec')}><summary>🛟 Palavra de recuperação ${rec ? '<em class="secok">✓ cadastrada</em>' : '<em class="secwarn">não cadastrada</em>'}</summary>
+      <p class="uhint">Se um dia esquecer o PIN, você mesmo cria outro usando esta palavra, sem depender de ninguém. Escolha algo que só você saiba e não conte para os amigos.</p>
+      <label for="recpin" style="margin-top:8px">PIN atual</label><input type="password" id="recpin" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+      <label for="recw" style="margin-top:8px">${rec ? 'Nova palavra de recuperação' : 'Palavra de recuperação'}</label><input type="text" id="recw" maxlength="30" placeholder="ex.: nome do primeiro cachorro" autocomplete="off">
+      <div class="acts"><button type="button" class="btn" data-pin="rec">${rec ? 'Trocar palavra' : 'Salvar palavra'}</button></div><p id="recerr" class="lerr"></p></details></div>`;
+}
+function forgotPanel() {
+  const msg = encodeURIComponent('Oi! Esqueci meu PIN no PremierLiga. Meu nome lá é: ');
+  return `<div class="panel"><h3 style="margin:0 0 4px">Esqueci o PIN</h3>
+    <p class="uhint">Se você já cadastrou a <b>palavra de recuperação</b> no seu perfil, crie um PIN novo aqui.</p>
+    <label for="fnm" style="margin-top:10px">Seu nome</label><input type="text" id="fnm" maxlength="20" value="${esc(state.forgotName || '')}" autocomplete="off">
+    <label for="frec" style="margin-top:10px">Palavra de recuperação</label><input type="text" id="frec" maxlength="30" autocomplete="off">
+    <label for="fpin" style="margin-top:10px">Novo PIN (4 números)</label><input type="password" id="fpin" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+    <div class="acts"><button type="button" class="btn" data-pin="forgot">Criar novo PIN e entrar</button><button type="button" class="btn ghost" data-pin="forgotback">Voltar</button></div>
+    <p id="lerr" style="color:var(--bad);margin:8px 0 0"></p>
+    <p class="uhint" style="margin-top:14px">Não cadastrou a palavra? Peça ao administrador para redefinir seu PIN: ele te passa um PIN temporário.</p>
+    <div class="acts"><a class="btn ghost" href="https://wa.me/${ADMIN_WA}?text=${msg}" target="_blank" rel="noopener">Pedir no WhatsApp</a></div></div>`;
+}
+async function pinAction(t) {
+  const a = t.dataset.pin;
+  if (a === 'forgotshow') { state.forgotName = $('#nm')?.value || ''; state.forgot = true; return render(); }
+  if (a === 'forgotback') { state.forgot = false; return render(); }
+  const out = $({ change: '#pinerr', rec: '#recerr', forgot: '#lerr' }[a]); if (out) out.textContent = ''; t.disabled = true;
+  try {
+    if (a === 'change') { await changePin($('#pin0').value, $('#pin1').value, $('#pin2').value); state.secOpen.delete('pin'); toast('PIN alterado ✓'); }
+    else if (a === 'rec') { await setRecovery($('#recpin').value, $('#recw').value); state.secOpen.delete('rec'); toast('Palavra de recuperação salva ✓'); }
+    else if (a === 'forgot') { const nm = $('#fnm').value, np = $('#fpin').value; await recoverPin(nm, $('#frec').value, np); await login(nm, np); state.forgot = false; toast('PIN novo criado ✓ você já está dentro'); }
+    render();
+  } catch (e) { const m = e.code ? cloudMsg(e) : e.message; if (out) out.textContent = m; toast('⚠ ' + m, true); t.disabled = false; }
 }
 
 /* ---------- eventos ---------- */
@@ -1194,6 +1446,8 @@ document.addEventListener('click', async e => {
     }
     return;
   }
+  if (t.dataset.adm) return admAction(t);
+  if (t.dataset.pin) return pinAction(t);
   if (t.dataset.view) return show(t.dataset.view);
   if (t.dataset.grp !== undefined) { setGrp(t.dataset.grp); state.who = ''; return render(); }
   if (t.dataset.gjoin) { t.disabled = true; try { await joinGroup(t.dataset.gjoin); toast('Você entrou no grupo ✓'); } catch (e2) { toast('⚠ ' + groupErr(e2), true); } return render(); }
@@ -1214,10 +1468,10 @@ document.addEventListener('click', async e => {
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team.' + state.league, state.team); play(); return render(); }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
-  if (t.id === 'logout') { state.me = null; setGrp(''); state.pendingTeam = { pd: '', pl: '' }; store.set('me', null); return render(); }
+  if (t.id === 'logout') { state.me = null; state.adm.ok = false; state.adm.last = null; state.forgot = false; setGrp(''); state.pendingTeam = { pd: '', pl: '' }; store.set('me', null); return render(); }
   if (t.id === 'login') {
     t.disabled = true; $('#lerr').textContent = '';
-    try { await login($('#nm').value, $('#pin').value); render();
+    try { await login($('#nm').value, $('#pin').value); if (state.me.mustPin) { state.userMode = 'perfil'; store.set('userMode', 'perfil'); state.secOpen.add('pin'); toast('Seu PIN foi redefinido: crie um novo agora 🔑'); } render();
       if (!state.me[tkey()] && teams().length && !store.get('asked.' + state.league + '.' + state.me.id, 0)) { store.set('asked.' + state.league + '.' + state.me.id, 1); openFav(); }   // pergunta o time só na 1ª vez
     }
     catch (err) { $('#lerr').textContent = err.code ? cloudMsg(err) : err.message; t.disabled = false; }
@@ -1247,7 +1501,8 @@ document.addEventListener('click', async e => {
     return setTimeout(render, 800);
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
+document.addEventListener('change', e => { if (e.target.dataset?.admround !== undefined) { state.adm.round = +e.target.value; return render(); }
+  if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
 
 $('#theme').onclick = () => {
   const root = document.documentElement, btn = $('#theme'), n = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -1267,6 +1522,7 @@ icon();
 
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.ap) (state.apOpen ||= new Set())[d.open ? 'add' : 'delete'](+d.dataset.ap);
   if (d.dataset?.g) (state.openG ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.g);
+  if (d.dataset?.sec) state.secOpen[d.open ? 'add' : 'delete'](d.dataset.sec);
   if (d.dataset?.i) (state.openI ||= new Set())[d.open ? 'add' : 'delete'](d.dataset.i); }, true);
 $('.brand').onclick = () => show('jogos');
 document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); if (e.target.id === 'scdlg') closeSc(); if (e.target.id === 'gddlg') closeGd(); });
@@ -1283,5 +1539,6 @@ document.addEventListener('touchend', e => {
 play(); render();
 bootstrap();
 startCloud();
+startAdmin();
 syncMenu(state.view);
 syncLeagueUI();
