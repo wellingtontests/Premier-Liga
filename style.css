@@ -1934,3 +1934,63 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .st.late { background: color-mix(in srgb, #f5a524 16%, transparent); color: #f5a524; }
 .gd-pill.late { color: #f5a524; border-color: #f5a524; }
 .rk-sc { color: var(--brand); font-size: 11px; font-weight: 700; }
+
+
+/* 8. Visitante que vence · Admin · Hall da Fama · PIN ====================== */
+.awtag { font-style: normal; font-weight: 700; font-size: 12px; color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, transparent); padding: 2px 8px; border-radius: 99px; margin-left: 6px; white-space: nowrap; }
+.lerr { color: var(--bad); margin: 8px 0 0; font-size: 14px; min-height: 0; }
+.lerr:empty { display: none; }
+
+/* PIN */
+.secs { display: grid; gap: 10px; margin-top: 16px; }
+.sec { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 12px; }
+.sec > summary { cursor: pointer; font-weight: 600; padding: 10px 0 6px; list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sec > summary::-webkit-details-marker { display: none; }
+.sec > summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--mute); transition: transform .2s; }
+.sec[open] > summary::after { transform: rotate(90deg); }
+.sec em { font-style: normal; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+.secok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.secwarn { color: var(--z-sul); background: color-mix(in srgb, var(--z-sul) 18%, transparent); }
+.uhint.warn { color: var(--z-sul); font-weight: 600; }
+.pinwarn { border-color: var(--z-sul); }
+.sec input[type=password], .sec input[type=text] { width: 100%; padding: 10px; font: inherit; background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 9px; }
+.sec input[type=password] { letter-spacing: 6px; }
+.sec label { display: block; font-size: 14px; color: var(--mute); margin-bottom: 4px; }
+.sec .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* Admin */
+.adm-h { margin: 0 0 4px; font-size: 18px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.adm-h small { font-size: 12px; font-weight: 600; color: var(--brand); }
+.adm-h2 { margin: 16px 0 6px; font-size: 15px; }
+.adm-l, .adm-pl { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.adm-g { background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.adm-g.has { border-color: var(--brand); }
+.adm-t { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+.adm-s { display: block; color: var(--mute); margin: 2px 0 8px; }
+.adm-f { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.adm-f select, .adm-f input[type=datetime-local], .adm-f input[type=text], .adm-sc input,
+.adm select[data-admround] { font: inherit; padding: 9px 10px; background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 9px; min-width: 0; }
+.adm-f input[type=text] { width: 100%; }
+.adm-sc { display: flex; align-items: center; gap: 8px; }
+.adm-sc input { width: 64px; text-align: center; font-weight: 700; }
+.adm-g .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.adm-pl li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.adm-pl li:last-child { border-bottom: 0; }
+.adm-pin { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--z-sul) 16%, transparent); border: 1px dashed var(--z-sul); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.adm-pin strong { font: 800 26px/1 "Barlow Condensed", sans-serif; letter-spacing: 6px; }
+.adm-pod { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 4px; }
+@media (min-width: 640px) { .adm-f { grid-template-columns: 1.3fr auto 1.2fr; } .adm-f input[type=text] { grid-column: 1 / -1; } }
+
+/* Hall da Fama */
+.hf-h { margin: 18px 2px 8px; font: 800 20px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .3px; }
+.panel > .hf-h { margin: 8px 6px 4px; }
+.hf-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.hf-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.hf-card header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.hf-card header .x { margin-left: auto; }
+.hf-card ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.hf-r { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--field); }
+.hf-1 { background: linear-gradient(90deg, color-mix(in srgb, #e8b923 26%, var(--field)), var(--field)); font-weight: 700; }
+.hf-m { font-size: 20px; }
+.hf-p { font-weight: 700; color: var(--mute); }
+.hf-card small { color: var(--mute); }
