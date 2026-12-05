@@ -78,6 +78,7 @@ if MODO in ('resto', 'tudo'):
                          key=lambda m: m.get('utcDate', ''), reverse=True)[:GOLS_POR_RODADA]
             for m in fim:
                 det = get(f"/matches/{m['id']}"); time.sleep(7)
+                print('gols', m['id'], 'resposta:', 'sem resposta' if not det else 'goals=' + str(det.get('goals', 'AUSENTE'))[:80])
                 if det and isinstance(det.get('goals'), list):
                     gols[str(m['id'])] = [g['scorer']['name'] for g in det['goals'] if g.get('type') != 'OWN' and g.get('scorer')]
             salvar(f'gols-{lg}.json', gols)
