@@ -1088,7 +1088,7 @@ function syncLeagueUI() {
   document.querySelectorAll('[data-lg]').forEach(b => { const on = b.dataset.lg === state.league; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   const h = $('#hero h2'); if (h) h.innerHTML = L.h1;
   $('#hero')?.setAttribute('aria-label', L.name);
-  document.title = 'PremierLiga · ' + L.name;
+  document.title = 'PremierLiga';
 }
 function setLeague(lg) {
   if (!LEAGUES[lg] || lg === state.league) return;
