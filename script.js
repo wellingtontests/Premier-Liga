@@ -413,18 +413,16 @@ function matchInfo(g) {
    se não trouxer, estima pelo horário do apito (45' + ~17' de intervalo/acréscimos) */
 const minAnc = {};
 function minTxt(when, min, id) {
-  if (min) {
+  const e = Math.floor((Date.now() - when) / 60000);
+  let est;                                   // estimativa pelo apito: 45' + ~13' de intervalo (calibrado com jogos reais)
+  if (e < 1) est = 1; else if (e <= 45) est = e; else if (e < 58) est = 45; else est = e - 13;
+  let m = est;
+  if (min) {                                 // minuto do JSON, avançado com o relógio; vale o maior entre os dois
     const a = minAnc[id];
     if (!a || a.min !== min) minAnc[id] = { min, at: Date.now() };
-    const m = minAnc[id].min + Math.floor((Date.now() - minAnc[id].at) / 60000);
-    return (m > 90 ? "90+" : m) + "'";
+    m = Math.max(est, minAnc[id].min + Math.floor((Date.now() - minAnc[id].at) / 60000));
   }
-  const e = Math.floor((Date.now() - when) / 60000);
-  if (e < 1) return "1'";
-  if (e <= 45) return e + "'";
-  if (e < 62) return "45+'";
-  const m = e - 17;
-  return m <= 90 ? m + "'" : "90+'";
+  return (m > 90 ? "90+" : m === 45 && e > 45 ? "45+" : m) + "'";
 }
 setInterval(() => document.querySelectorAll('.lmin').forEach(el => { el.textContent = minTxt(+el.dataset.when, el.dataset.min ? +el.dataset.min : null, el.dataset.id); }), 3e4);
 function card(g, i = 0) {
