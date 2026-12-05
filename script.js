@@ -409,22 +409,29 @@ function matchInfo(g) {
     <p class="ci-h">Últimos 5 jogos e posição na tabela</p>
     <h5 class="ci-title">Em quem a galera apostou</h5>${crowd(g)}</div></details>`;
 }
-/* minuto do jogo: usa o da API se vier; senão estima pelo horário do apito (45' + ~15' de intervalo) */
-function minTxt(when, min) {
-  if (min) return min + "'";
+/* minuto do jogo: se o JSON trouxer o minuto, ele é "avançado" com o relógio (o JSON só é regravado a cada execução do cron);
+   se não trouxer, estima pelo horário do apito (45' + ~17' de intervalo/acréscimos) */
+const minAnc = {};
+function minTxt(when, min, id) {
+  if (min) {
+    const a = minAnc[id];
+    if (!a || a.min !== min) minAnc[id] = { min, at: Date.now() };
+    const m = minAnc[id].min + Math.floor((Date.now() - minAnc[id].at) / 60000);
+    return (m > 90 ? "90+" : m) + "'";
+  }
   const e = Math.floor((Date.now() - when) / 60000);
   if (e < 1) return "1'";
   if (e <= 45) return e + "'";
-  if (e < 60) return "45+'";
-  const m = e - 15;
+  if (e < 62) return "45+'";
+  const m = e - 17;
   return m <= 90 ? m + "'" : "90+'";
 }
-setInterval(() => document.querySelectorAll('.lmin').forEach(el => { el.textContent = minTxt(+el.dataset.when, el.dataset.min ? +el.dataset.min : null); }), 3e4);
+setInterval(() => document.querySelectorAll('.lmin').forEach(el => { el.textContent = minTxt(+el.dataset.when, el.dataset.min ? +el.dataset.min : null, el.dataset.id); }), 3e4);
 function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}${!g.ht ? ' · <span class="lmin" data-when="' + g.when + '" data-min="' + (g.min ?? '') + '">' + minTxt(g.when, g.min) + '</span>' : ''}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}${!g.ht ? ' · <span class="lmin" data-when="' + g.when + '" data-id="' + g.id + '" data-min="' + (g.min ?? '') + '">' + minTxt(g.when, g.min, g.id) + '</span>' : ''}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
   const lb = g.done ? '' : (g.adiado && locked) ? '<p class="latebar adi">⏸ Jogo adiado — aguardando nova data</p>' : (atrasado(g) && !locked) ? `<p class="latebar">⏳ Jogo atrasado da ${RN(g.round)} — dá para palpitar até o apito inicial</p>` : '';
   const lv = '';   // placar ao vivo agora aparece no lugar dos palpites (meio do card)
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
