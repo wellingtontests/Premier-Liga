@@ -1912,3 +1912,8 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 22px -10px color-mix(in srgb, var(--brand) 90%, transparent);
 }
 :root[data-league] .game.hit3 .score.real { box-shadow: inset 0 0 0 1px #f5b30199, inset 0 1px 0 rgba(255, 255, 255, .25), 0 10px 24px -10px #f5b301; }
+
+/* placar ao vivo no lugar dos palpites */
+.score.real.liv { background: linear-gradient(180deg, #ff4a3d, #c9261b); box-shadow: 0 0 0 1px #ff6a5e88, 0 10px 24px -10px #ff3b30; animation: livepulse 2s ease-in-out infinite; }
+@keyframes livepulse { 50% { box-shadow: 0 0 0 1px #ff6a5ecc, 0 0 22px -2px #ff3b30; } }
+@media (prefers-reduced-motion: reduce) { .score.real.liv { animation: none; } }
