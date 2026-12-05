@@ -124,7 +124,7 @@ function norm(m) {
     adiado: m.status === 'POSTPONED' || m.status === 'SUSPENDED' || m.status === 'CANCELLED',
     live: (m.status === 'IN_PLAY' || m.status === 'PAUSED' || m.status === 'LIVE') && f.home != null, ht: m.status === 'PAUSED', lh: f.home ?? null, la: f.away ?? null, min: m.minute ?? null,   // placar parcial (não conta ponto até terminar)
     ph: m.score?.penalties?.home ?? null, pa: m.score?.penalties?.away ?? null,
-    goals: Array.isArray(m.goals) ? m.goals.filter(x => x.type !== 'OWN').map(x => x.scorer?.name).filter(Boolean) : null   // quem marcou (null = ainda sem dado)
+    goals: Array.isArray(m.goals) && !(m.goals.length === 0 && (f.home ?? 0) + (f.away ?? 0) > 0) ? m.goals.filter(x => x.type !== 'OWN').map(x => x.scorer?.name).filter(Boolean) : null   // quem marcou (null = sem dado; lista vazia com gol no placar também é "sem dado")
   };
 }
 const games = () => state.all.g;
@@ -181,8 +181,28 @@ async function fetchGames() {
 /* gols-pd.json / gols-pl.json (opcional): { "idDoJogo": ["Vinícius", "Saka"] } — completa quem marcou quando o jogos não traz */
 async function fetchGoals() {
   const lg = state.league;
-  try { const r = await fetch(lfile('gols')); if (!r.ok) return;
-    const j = await r.json(); if (lg !== state.league) return; games().forEach(g => { if (Array.isArray(j[g.id])) g.goals = j[g.id]; }); } catch {}
+  try { const r = await fetch(lfile('gols'));
+    if (r.ok) { const j = await r.json(); if (lg !== state.league) return; games().forEach(g => { if (Array.isArray(j[g.id])) g.goals = j[g.id]; }); } } catch {}
+  if (lg === state.league) await fetchGoalsDetail();
+}
+/* plano C: jogo em destaque encerrado sem dado de quem marcou -> busca o jogo individual na API (precisa da chave salva na aba Jogos). Guarda no aparelho. */
+async function fetchGoalsDetail() {
+  const lg = state.league; if (!state.token) return;
+  const cache = store.get('gl.' + lg, {}), fail = (state.glFail ||= {}); let n = 0, dirty = false;
+  for (const g of games()) {
+    if (!g.done || !isFeat(g)) continue;
+    if (Array.isArray(cache[g.id])) { if (!Array.isArray(g.goals)) g.goals = cache[g.id]; continue; }
+    if (Array.isArray(g.goals) || n >= 3 || Date.now() - (fail[g.id] || 0) < 5 * 6e4) continue;
+    n++;
+    try {
+      const r = await fetch('https://api.football-data.org/v4/matches/' + g.id, { headers: { 'X-Auth-Token': state.token } });
+      if (!r.ok) throw 0;
+      const j = await r.json(); if (lg !== state.league) return;
+      if (!Array.isArray(j.goals) || (!j.goals.length && g.hs + g.as > 0)) throw 0;
+      g.goals = j.goals.filter(x => x.type !== 'OWN').map(x => x.scorer?.name).filter(Boolean); cache[g.id] = g.goals; dirty = true;
+    } catch { fail[g.id] = Date.now(); }
+  }
+  if (dirty) store.set('gl.' + lg, cache);
 }
 /* elencos-pd.json / elencos-pl.json (opcional): { "Arsenal": ["Saka", ...] } ou resposta /teams do football-data (teams[].squad[]) */
 async function fetchSquads() {
@@ -425,7 +445,7 @@ function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = scPts(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const st = g.done ? '<span class="st">Encerrado</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : locked ? ((Date.now() - g.when) / 60000 >= 5 && Date.now() - g.when < 4 * 3600e3 ? '<span class="st late" title="O horário já passou, mas ainda não chegou o placar. Pode ser atraso no jogo ou nos dados.">⏳ Em atraso</span>' : '<span class="st live"><i class="dot"></i>Em andamento</span>') : '';
+  const st = g.done ? '<span class="st">Encerrado</span>' : atrasado(g) ? '<span class="st late" title="Jogo de uma rodada anterior que ainda não foi disputado">⏳ Em atraso</span>' : g.adiado ? '<span class="st">Adiado</span>' : g.live ? `<span class="st live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : locked ? ((Date.now() - g.when) / 60000 >= 5 && Date.now() - g.when < 4 * 3600e3 ? '<span class="st late" title="O horário já passou, mas ainda não chegou o placar. Pode ser atraso no jogo ou nos dados.">⏳ Em atraso</span>' : '<span class="st live"><i class="dot"></i>Em andamento</span>') : '';
   const lb = g.done ? '' : (g.adiado && locked) ? '<p class="latebar adi">⏸ Jogo adiado — aguardando nova data</p>' : (atrasado(g) && !locked) ? `<p class="latebar">⏳ Jogo atrasado da ${RN(g.round)} — dá para palpitar até o apito inicial</p>` : '';
   const lv = '';   // placar ao vivo agora aparece no lugar dos palpites (meio do card)
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
@@ -510,7 +530,7 @@ function gdForma(g) {
 function gdHtml(g) {
   const tab = state.gdTab || 'galera', hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const dia = new Date(g.when).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', ''), dia1 = dia[0].toUpperCase() + dia.slice(1);
-  const st = g.done ? '<span class="gd-pill end">Encerrado</span>' : Date.now() >= g.when ? `<span class="gd-pill live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : '';
+  const st = g.done ? '<span class="gd-pill end">Encerrado</span>' : atrasado(g) ? '<span class="gd-pill late">⏳ Em atraso</span>' : Date.now() >= g.when ? `<span class="gd-pill live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : '';
   const mid = `<div class="gd-mid2" style="display:grid;justify-items:center;gap:3px;text-align:center">${g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div><span class="gd-d">${esc(dia1)} · ${hr}</span>` : g.live ? `<span class="gd-d">${esc(dia1)} · ${hr}</span><div class="gd-sc">${g.lh}<small>×</small>${g.la}</div>` : `<span class="gd-d">${esc(dia1)}</span><div class="gd-hr">${hr}</div><span class="gd-x">×</span>`}${st}</div>`;
   const head = `<div class="gd-head"><div class="gd-vs-row" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div>${mid}<div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div></div>`;
   const tabs = `<div class="sc-tabs" role="tablist">${[['galera', '👥 Palpites da galera'], ['forma', '📈 Forma e posição']].map(([k, l]) => `<button role="tab" class="sc-tab ${k === tab ? 'on' : ''}" data-gdtab="${k}"><span>${l}</span></button>`).join('')}</div>`;
@@ -535,8 +555,8 @@ function featInfo(r) {
 }
 function lateBanner() {
   const l = games().filter(g => atrasado(g) && g.when > Date.now()).sort((a, b) => a.when - b.when); if (!l.length) return '';
-  const chips = l.slice(0, 6).map(g => `<button class="latechip" data-goround="${g.round}"><b>${RN(g.round)}</b><span>${esc(g.home)} × ${esc(g.away)}</span><small>${esc(fmt(g.when))}</small></button>`).join('');
-  return `<div class="latebox" role="note"><b>⏳ Jogos atrasados de rodadas anteriores</b><p>Ainda dá para palpitar: cada jogo fecha no apito inicial. Toque para abrir a rodada.</p><div class="latechips">${chips}</div>${l.length > 6 ? `<small>+ ${l.length - 6} ${l.length - 6 === 1 ? 'outro jogo' : 'outros jogos'}</small>` : ''}</div>`;
+  const chips = l.slice(0, 6).map(g => `<button class="latechip" data-goround="${g.round}"><b>Em atraso · ${RN(g.round)}</b><span>${esc(g.home)} × ${esc(g.away)}</span><small>${esc(fmt(g.when))}</small></button>`).join('');
+  return `<div class="latebox" role="note"><b>⏳ Em atraso · jogos de rodadas anteriores</b><p>Ainda dá para palpitar: cada jogo fecha no apito inicial. Toque para abrir a rodada.</p><div class="latechips">${chips}</div>${l.length > 6 ? `<small>+ ${l.length - 6} ${l.length - 6 === 1 ? 'outro jogo' : 'outros jogos'}</small>` : ''}</div>`;
 }
 function renderJogos() {
   if (!games().length) { $('#v-jogos').innerHTML = state.loading ? skel() : tokenPanel(); return; }
@@ -684,7 +704,7 @@ const myGroups = () => Object.entries(mine()?.groups || {}).map(([code, name]) =
 function allGroups() {   // todos os grupos de todos os jogadores (uso interno: achar nome pela senha)
   const m = {};
   Object.values(state.players).forEach(p => Object.entries(p.groups || {}).forEach(([code, name]) => { const q = gParse(name); (m[code] ||= { code, name: q.name, raw: name, hue: q.hue, list: [] }).list.push(p); }));
-  return Object.values(m).map(g => { const rows = g.list.map(p => ({ ...p, pts: ptsOf(p), ...stats(p.picks) }))
+  return Object.values(m).map(g => { const rows = g.list.map(p => ({ ...p, pts: ptsOf(p), ...stats(p.picks), sc: games().filter(x => scResult(x, p.picks) === 'hit').length }))
       .sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name)); return { ...g, rows, pts: rows.reduce((s, r) => s + r.pts, 0) }; })
     .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name, 'pt'));
 }
@@ -748,8 +768,8 @@ function renderGrupos() {
         <a class="btn" href="https://wa.me/?text=${encodeURIComponent(inviteText(sel.code))}" target="_blank" rel="noopener">WhatsApp</a>
         <button class="btn ghost" data-gleave="${esc(sel.code)}">Sair</button></span></div>
       ${podium(sel.rows)}
-      <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Erros</th><th class="n">Pts</th></tr></thead><tbody>
-      ${sel.rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${rz(i, sel.rows.length, sel.rows[0]?.pts)}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n">${r.miss}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+      <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Erros</th><th class="n" title="Artilheiros cravados">⚽</th><th class="n">Pts</th></tr></thead><tbody>
+      ${sel.rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''} ${rz(i, sel.rows.length, sel.rows[0]?.pts)}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n">${r.miss}</td><td class="n">${r.sc}</td><td class="n big">${r.pts}</td></tr>`).join('')}
       </tbody></table></div></div>
       ${rzLegend(sel.rows.length, sel.rows[0]?.pts)}<p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites. Os palpites dos outros só aparecem depois que o jogo termina.</p>${who ? picksPanel(who) : ''}`;
   } else {
@@ -785,7 +805,8 @@ function rankRows() {
     const done = games().filter(g => g.done && p.picks[g.id]).length;
     const hits = st.ex + st.win;
     const pct = done ? Math.round((hits / done) * 100) : 0;
-    return { ...p, pts, ...st, done, hits, pct };
+    const sc = games().filter(g => (mode !== 'rodada' || g.round === r) && scResult(g, p.picks) === 'hit').length;
+    return { ...p, pts, ...st, done, hits, pct, sc };
   });
   if (mode === 'cravadas') rows.sort((a, b) => b.ex - a.ex || b.pts - a.pts || a.name.localeCompare(b.name, 'pt'));
   else if (mode === 'pct') rows.sort((a, b) => b.pct - a.pct || b.done - a.done || b.pts - a.pts || a.name.localeCompare(b.name, 'pt'));
@@ -823,6 +844,7 @@ function renderRanking() {
       <small class="rk-team">${esc(teamOf(p) || '—')}</small>
       <strong class="rk-score">${metricVal(p)}</strong>
       <span class="rk-unit">${metricLabel}</span>
+      ${p.sc ? `<small class="rk-sc" title="Artilheiros cravados">⚽ ${p.sc}</small>` : ''}
     </button>`;
   }).join('')}</div>` : '';
 
@@ -832,7 +854,7 @@ function renderRanking() {
     return `<button type="button" class="rk-row${p.id === state.me?.id ? ' me' : ''} ${rz(pos - 1, rows.length, rows[0]?.pts)}" data-who="${esc(p.id)}" style="--i:${Math.min(i, 12)}">
       <span class="rk-pos">${pos}</span>
       <span class="rk-who">${avatarOf(p)}<span class="rn"><b>${esc(p.name)}</b>${teamOf(p) ? `<small class="rt">${esc(teamOf(p))}</small>` : ''}</span></span>
-      <span class="rk-stats"><i title="Cravadas">🎯 ${p.ex}</i><i title="Vencedor">✓ ${p.win}</i></span>
+      <span class="rk-stats"><i title="Cravadas">🎯 ${p.ex}</i><i title="Vencedor">✓ ${p.win}</i><i title="Artilheiros cravados">⚽ ${p.sc}</i></span>
       <span class="rk-bar" aria-hidden="true"><i style="width:${bar}%"></i></span>
       <span class="rk-pts">${metricVal(p)}<small>${mode === 'pct' ? '' : metricLabel}</small></span>
     </button>`;
@@ -842,7 +864,7 @@ function renderRanking() {
     <div class="rk-me-left"><span class="rk-me-pos">${mePos}º</span>
       <div><b>${esc(meRow.name)}</b><small>${mePos === 1 ? 'Você lidera o bolão 👑' : mePos <= 3 ? 'Você está no pódio 🔥' : `Você · ${meRow.pts} pts`}</small></div>
     </div>
-    <div class="rk-me-nums"><span><b>${meRow.pts}</b> pts</span><span><b>${meRow.ex}</b> cravadas</span><span><b>${meRow.win}</b> vencedor</span></div>
+    <div class="rk-me-nums"><span><b>${meRow.pts}</b> pts</span><span><b>${meRow.ex}</b> cravadas</span><span><b>${meRow.win}</b> vencedor</span><span><b>${meRow.sc}</b> ⚽ artilheiros</span></div>
   </div>` : '';
 
   const filters = `<div class="rk-filters" role="tablist" aria-label="Tipo de ranking">
