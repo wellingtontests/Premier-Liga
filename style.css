@@ -1926,3 +1926,11 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .score.real.liv:hover::before { opacity: 1; }
 @keyframes livspin { to { --ang: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .score.real.liv::before { animation: none; background: #ff3b30; } }
+
+/* ===== v11: botão salvar acima da barra inferior, "Em atraso", ⚽ no ranking ===== */
+@media (max-width: 820px) {
+  .saveall { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); z-index: 25; margin-bottom: 10px; }
+}
+.st.late { background: color-mix(in srgb, #f5a524 16%, transparent); color: #f5a524; }
+.gd-pill.late { color: #f5a524; border-color: #f5a524; }
+.rk-sc { color: var(--brand); font-size: 11px; font-weight: 700; }
