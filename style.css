@@ -20,7 +20,6 @@
    7. Acessibilidade
    ========================================================================== */
 
-
 /* 1. VARIÁVEIS ============================================================ */
 :root {
   --bg: #e8ecf2;  --card: #f3f5f9;  --field: #e1e7f0;  --line: #cdd5e1;
@@ -39,7 +38,6 @@
   --glass: rgba(255, 255, 255, .16);
   --z-lib: #3d8bff; --z-pre: #8fb2ff; --z-sul: #f2b01e; --z-z4: #ff5a4d;
 }
-
 
 /* 2. BASE ================================================================= */
 * { box-sizing: border-box; }
@@ -66,7 +64,6 @@ h1, h2, h3 { font-family: "Barlow Condensed", Impact, sans-serif; margin: 0; let
 h3 { font-size: 22px; margin: 16px 0 10px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-
 
 /* 3. LAYOUT =============================================================== */
 /* topo */
@@ -97,16 +94,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   margin-left: 6px; padding: 1px 9px; border-radius: 99px; vertical-align: middle;
   background: rgba(255, 255, 255, .18); font-size: .62em; letter-spacing: 1px;
 }
-.hnav { display: none; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(0, 0, 0, .24); }
-.hnav button {
-  background: none; border: 0; padding: 7px 16px; border-radius: 99px;
-  font: 800 18px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .78);
-  transition: background .2s, color .2s;
-}
-.hnav button:hover { background: rgba(255, 255, 255, .14); color: #fff; }
-.hnav button.on { background: #fff; color: #0b1530; }
-@media (min-width: 821px) and (hover: hover) {   /* no computador: menu no topo, fixo */
-  .hnav { display: flex; }
+@media (min-width: 821px) and (hover: hover) {
   nav.tabs { display: none; }
   .top { position: sticky; top: 0; z-index: 20; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
 }
@@ -149,10 +137,8 @@ footer { text-align: center; color: var(--mute); font-size: 13px; padding: 8px 1
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
 .empty { color: var(--mute); padding: 20px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
 
-
 footer .ctt { margin: 8px 0 0; font-size: 12px; opacity: .8; }
 footer .ctt a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-
 
 /* 4. COMPONENTES ========================================================== */
 /* 4.1 Botões e chips */
@@ -277,7 +263,6 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 }
 .fora .mini { width: 14px; height: 14px; }
 
-
 /* 4.10 Início (banner) — sempre escuro, como uma capa */
 .brand { cursor: pointer; }
 .hero {
@@ -359,7 +344,6 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 body.noscroll { overflow: hidden; }
 @media (min-width: 600px) { .modal { align-items: center; } .sheet { border-radius: 18px; } }
 
-
 /* 5. RESPONSIVO =========================================================== */
 @media (max-width: 560px) {
   .hide-s { display: none; }
@@ -371,13 +355,11 @@ body.noscroll { overflow: hidden; }
   .score input { width: 42px; }
 }
 
-
 @media (max-width: 720px) {
   .hero { grid-template-columns: 1fr; min-height: 0; }
   .pitch { height: 170px; order: -1; }
   .hero .ball.big { width: 64px; height: 64px; margin-left: -32px; top: 20%; }
 }
-
 
 /* 6. ANIMAÇÕES ============================================================ */
 @keyframes drift  { to { transform: translate(40px, -30px) scale(1.12); } }
@@ -468,7 +450,6 @@ main.anim .pitch { animation: rise .9s .2s cubic-bezier(.2, .8, .2, 1) both; }
   table.cls tbody tr:hover { filter: brightness(1.25); }
 }
 
-
 /* 7. ACESSIBILIDADE ======================================================= */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -525,12 +506,9 @@ main.anim .pitch { animation: rise .9s .2s cubic-bezier(.2, .8, .2, 1) both; }
 /* ranking: time do coração antes do nome */
 .tb0 { display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--mute); opacity: .55; }
 #v-ranking td .tn .mini { width: 24px; height: 24px; }
-
-/* menu com 7 abas + botão instalar */
-.hnav button { padding: 7px 13px; font-size: 17px; }
 .inst { border: 0; border-radius: 99px; padding: 6px 14px; font: 800 15px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .3px; background: #fff; color: #0b1530; animation: glow 2s infinite; }
 .inst[hidden] { display: none; }
-@media (min-width: 821px) and (max-width: 1180px) { .hnav button { padding: 6px 9px; font-size: 15px; } .brand b { display: none; } .brand h1 { font-size: 22px; } }
+@media (min-width: 821px) and (max-width: 1180px) { .brand b { display: none; } .brand h1 { font-size: 22px; } }
 #ioshint { max-width: 960px; margin: 0 auto; padding: 0 16px 24px; text-align: center; color: var(--mute); font-size: 14px; }
 
 /* artilharia */
@@ -636,7 +614,6 @@ main.anim .rprog i { animation: grow .9s .2s cubic-bezier(.2, .8, .2, 1) backwar
   .row { align-items: start; }
   .row .score { margin-top: 4px; }
 }
-
 
 /* 9. CELULAR: MAIS LEVE ==================================================== */
 html { -webkit-text-size-adjust: 100%; }
@@ -845,7 +822,6 @@ tr.z-tit td:nth-child(2)::after, tr.z-rb td:nth-child(2)::after { margin-left: 8
 tr.z-tit td:nth-child(2)::after { content: "🏆 TÍTULO"; background: var(--z-tit); color: #1a1200; }
 tr.z-rb td:nth-child(2)::after { content: "⬇ REBAIXAMENTO"; background: var(--z-z4); color: #fff; }
 .k-tit { background: var(--z-tit); } .k-rb { background: var(--z-z4); }
-
 
 /* ===== Jogo em destaque (pontos x2) ===== */
 .game.feat { border-color: var(--z-tit); box-shadow: 0 0 0 1px var(--z-tit), 0 0 26px -8px var(--z-tit); }
@@ -1083,7 +1059,6 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
 .rxb.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 22%, transparent); }
 @media (prefers-reduced-motion: reduce) { .itaca, .ftaca, .uorb .core.taca-h { animation: none; } }
 
-
 /* ===== Ranking estético (v8) ===== */
 .rk-hero {
   position: relative; isolation: isolate; overflow: hidden;
@@ -1268,7 +1243,6 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
   .rk-bar { margin-top: 0; }
 }
 
-
 /* logo estrela Champions */
 .logo {
   display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px;
@@ -1297,7 +1271,6 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
 .bk-po-head p { margin: 0; color: #8aa8d8; font-size: 12px; }
 .bn.empty { justify-content: center; grid-template-columns: 32px; }
 .bn.empty.champ { grid-template-columns: 44px 1fr; }
-
 
 /* ===== Playoffs nas laterais + poster sempre "noite Champions" ===== */
 .bk-poster {
@@ -1374,7 +1347,6 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
   }
 }
 
-
 /* Menu hambúrguer do Mata-mata (Chaveamento / Playoffs) */
 .bk-nav {
   display: flex; justify-content: center; margin: 0 0 14px; position: relative;
@@ -1416,7 +1388,6 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
   border-color: rgba(140, 180, 255, .45);
 }
 
-
 /* ===== Mata-mata no celular: lista por fase (igual aos Jogos) ===== */
 .bk-mobile { display: none; }
 @media (max-width: 600px) {
@@ -1432,10 +1403,6 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
 .bk-mchamp svg { width: 44px; height: 55px; flex: none; filter: drop-shadow(0 0 12px rgba(255, 205, 80, .6)); }
 .bk-mchamp small { display: block; color: var(--mute); font: 700 12px Barlow, sans-serif; letter-spacing: 1px; text-transform: uppercase; }
 .bk-mchamp b { font: 800 24px "Barlow Condensed", sans-serif; }
-
-
-/* ===== v16: layout de app — menu lateral no PC, barra inferior no celular ===== */
-.hnav { display: none !important; }
 .side { display: contents; }
 .ic { width: 22px; height: 22px; flex: none; }
 .tabs { position: fixed; z-index: 30; padding: 0; background: var(--card); }
@@ -1476,7 +1443,6 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
   main > * { max-width: 980px; margin-left: auto; margin-right: auto; }
   footer { margin-left: 248px; }
 }
-
 
 /* ===== Grupos privados (visual novo) ===== */
 .gactions { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-bottom: 16px; }
@@ -1568,79 +1534,12 @@ span.rxb { cursor: default; } button.rxb:hover { transform: scale(1.12); }
 @media (max-width: 380px) { .ci-cols { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .ci-body { animation: none; } .cbar i { transition: none; } }
 
-
 /* ===== v21: UCL colado no nome + cravada no artilheiro ===== */
 .brand { gap: 10px; }
 .brand h1 { letter-spacing: .2px; }
 .brand b { margin-left: -5px; }
 @media (max-width: 440px) { .brand { gap: 8px; } .brand b { margin-left: -4px; } }
-
-/* bloco do artilheiro dentro do cartão (só nos jogos em destaque) */
-.scpick {
-  --sc: var(--z-tit, #f2c14e);
-  position: relative; margin-top: 12px; padding: 10px 12px 11px; border-radius: 14px; overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--sc) 55%, var(--line));
-  background: linear-gradient(135deg, color-mix(in srgb, var(--sc) 14%, var(--field)), var(--field) 70%);
-  animation: gin .35s both;
-}
-.scpick::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: linear-gradient(var(--sc), color-mix(in srgb, var(--sc) 35%, transparent)); }
-.sc-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px 4px;
-  font: 800 14px/1 "Barlow Condensed", sans-serif; letter-spacing: .9px; text-transform: uppercase; color: var(--mute); }
-.sc-h b { padding: 3px 9px; border-radius: 99px; background: var(--sc); color: #1a1200; font-size: 13px; letter-spacing: .5px; }
-.sc-b { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-left: 4px; }
-.sc-pl { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.sc-pl .mini { width: 30px; height: 30px; }
-.sc-ball { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--card); font-style: normal; font-size: 16px; }
-.sc-n { display: grid; min-width: 0; text-align: left; line-height: 1.15; }
-.sc-n b { font: 800 19px/1.1 "Barlow Condensed", sans-serif; letter-spacing: .2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.sc-n small { color: var(--mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-empty { color: var(--mute); font-size: 14.5px; }
-.sc-btn { flex: none; padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--sc); background: color-mix(in srgb, var(--sc) 16%, transparent); color: var(--ink); font-weight: 700; font-size: 14px; transition: transform .15s, background .2s; }
-.sc-btn:hover { background: color-mix(in srgb, var(--sc) 30%, transparent); }
-.sc-btn:active { transform: scale(.94); }
-.scpick:not(.has) .sc-btn { background: var(--sc); color: #1a1200; border-color: var(--sc); }
-.sc-st { display: block; margin: 8px 0 0 4px; font-style: normal; font-weight: 700; font-size: 13.5px; color: var(--mute); }
-.sc-st.hit { color: #19a866; } .sc-st.miss { color: var(--bad); }
-:root[data-theme="dark"] .sc-st.hit { color: #3ee08f; }
-.scpick.hit { border-color: #19a866; background: linear-gradient(135deg, color-mix(in srgb, #19a866 18%, var(--field)), var(--field) 70%); }
-.scpick.hit::before { background: #19a866; }
-.scpick.miss { opacity: .85; }
-.scpick.off { opacity: .7; }
-.sc-none { margin: 0 0 0 4px; font-size: 13.5px; color: var(--mute); }
-
-/* palpites da galera */
-.sc-tag { grid-column: 1 / -1; width: fit-content; max-width: 100%; padding: 2px 10px; border-radius: 99px; background: var(--field); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-tag.hit { border-color: #19a866; color: #19a866; } .sc-tag.miss { text-decoration: line-through; opacity: .75; }
-
-/* seletor de jogador */
-.scsheet { max-height: 88vh; }
-.sc-pt { display: inline-block; margin-left: 6px; padding: 2px 9px; border-radius: 99px; background: var(--z-tit, #f2c14e); color: #1a1200; font: 800 14px/1.4 "Barlow Condensed", sans-serif; letter-spacing: .6px; vertical-align: middle; }
-.sc-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 10px; padding: 4px; border-radius: 14px; background: var(--field); border: 1px solid var(--line); }
-.sc-tab { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 9px 8px; border: 0; border-radius: 11px; background: none; font-weight: 700; color: var(--mute); transition: background .2s, color .2s; }
-.sc-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-tab .mini { width: 24px; height: 24px; }
-.sc-tab.on { background: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 16px -8px var(--brand); }
-.sc-q { width: 100%; padding: 11px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--field); color: var(--ink); font-size: 16px; }
-.sc-q:focus { outline: none; border-color: var(--brand); }
-.sc-opts { margin-top: 10px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-.sc-opts .opt { min-height: 48px; }
-.sc-opts .opt .sc-n b { font-size: 17px; white-space: normal; }
-.sc-opts .opt.on .sc-n small { color: inherit; opacity: .85; }
-.sc-own { border-style: dashed; color: var(--brand); justify-content: center; }
-.sc-hint { grid-column: 1 / -1; margin: 6px 0; color: var(--mute); font-size: 14px; text-align: center; }
 html.noscroll, body.noscroll { overflow: hidden; }
-
-@media (max-width: 480px) {
-  .scpick { padding: 10px 10px 11px; border-radius: 13px; }
-  .sc-b { flex-wrap: wrap; }
-  .sc-btn { width: 100%; padding: 10px 14px; }
-  .sc-pl { flex: 1 1 100%; }
-  .sc-opts { grid-template-columns: 1fr 1fr; gap: 6px; }
-  .sc-opts .opt { padding: 8px 9px; }
-  .scsheet { max-height: 92vh; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
-}
-@media (prefers-reduced-motion: reduce) { .scpick { animation: none; } }
-
 
 /* ===== v22: janela de detalhes do jogo ===== */
 .tm[data-gd] { cursor: pointer; }
@@ -1667,15 +1566,6 @@ html.noscroll, body.noscroll { overflow: hidden; }
 .gd-body .amigos .lock, .gd-body p.amigos { margin: 4px 0; }
 .gd-body .amigos li { padding: 8px 10px; border-radius: 12px; background: var(--field); border: 1px solid var(--line); }
 
-/* artilheiro mais votado (barras) */
-.scc { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.scc li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 12px; overflow: hidden; background: var(--field); border: 1px solid var(--line); font-weight: 600; font-size: 14.5px; }
-.scc li i { position: absolute; inset: 0 auto 0 0; width: calc(var(--w) * 100%); background: color-mix(in srgb, var(--z-tit, #f2c14e) 28%, transparent); z-index: 0; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
-.scc li > * { position: relative; z-index: 1; }
-.scc li .tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scc li b { font: 800 20px/1 "Barlow Condensed", sans-serif; }
-.scc li.hit { border-color: #19a866; } .scc li.hit i { background: color-mix(in srgb, #19a866 30%, transparent); }
-
 @media (max-width: 480px) {
   .gdsheet { max-height: 93vh; border-radius: 20px 20px 0 0; }
   .gd-head { padding: 12px 6px; }
@@ -1683,7 +1573,6 @@ html.noscroll, body.noscroll { overflow: hidden; }
   .gd-sc { font-size: 32px; }
   .gd-body .ci-cols { grid-template-columns: 1fr; }
 }
-
 
 /* ===== v24: botão de detalhes bonito + confronto em uma linha ===== */
 .game .gdbtn {
@@ -1709,9 +1598,6 @@ html.noscroll, body.noscroll { overflow: hidden; }
 .gd-when { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
 .gd-when span { padding: 4px 11px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink); }
 .gd-when .end { color: var(--mute); } .gd-when .live { color: var(--brand); border-color: var(--brand); }
-.sc-tag-s { display: inline-block; margin-top: 3px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
-.sc-tag-s.hit { color: #19a866; } .sc-tag-s.miss { text-decoration: line-through; opacity: .75; }
-
 
 /* ===== v25: grupos — cadeado, cor escolhida e animação ao abrir ===== */
 .glock-ic { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; font-size: 24px;
@@ -1753,7 +1639,6 @@ html.noscroll, body.noscroll { overflow: hidden; }
 @media (max-width: 480px) { .gbanner .gtitle { font-size: 30px; padding-right: 54px; } }
 @media (prefers-reduced-motion: reduce) { .glock-ic, .gdet, .gdet *, .gburst i { animation: none !important; } .gburst { display: none; } }
 
-
 /* ===== v26: confronto + dia + horário na mesma linha; Meus palpites ===== */
 .gd-head { display: block !important; padding: 14px 8px 12px; }
 .gd-d { font-size: 12.5px; font-weight: 700; color: var(--mute); white-space: nowrap; }
@@ -1785,7 +1670,6 @@ html.noscroll, body.noscroll { overflow: hidden; }
 .ap-m small { color: var(--mute); font-size: 12.5px; }
 .ap-m .pts { margin-left: auto; }
 @media (max-width: 480px) { .ap-t { font-size: 13.5px; grid-template-columns: 1fr auto 1fr; } .ap-t .tn { flex-direction: column; gap: 2px; text-align: center; } .ap-t .tn.r { flex-direction: column-reverse; } }
-
 
 /* ===== v27: aba Usuário, foto de perfil, campos mais bonitos ===== */
 .tabs-sep { display: none; }
@@ -1837,7 +1721,6 @@ html.noscroll, body.noscroll { overflow: hidden; }
 .grow .btn { border-radius: 14px; padding-left: 20px; padding-right: 20px; }
 #gcd { font: 800 20px/1.2 "Barlow Condensed", sans-serif; letter-spacing: 4px; text-align: center; text-transform: uppercase; }
 
-
 /* ===== Ligas: seletor, cores de cada liga, zonas da tabela ===== */
 :root { --z-cf: #34c98a; --h1: #123a9c; --h2: #061540; --h3: #020716; --hem: #a9d0ff; --hp: #9db9ee; }
 .k-cf { background: var(--z-cf); }
@@ -1873,7 +1756,6 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .lgsw button.on .lgdot { box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
 @media (max-width: 380px) { .lgsw button { font-size: 15px; padding: 10px 6px; gap: 6px; } }
 
-
 /* logo PremierLiga: bola em selo vermelho (La Liga) + roxo (Premier League) */
 .logo {
   background: linear-gradient(135deg, #d3202f 0 50%, #6a1fc9 50% 100%);
@@ -1883,13 +1765,11 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .brand:hover .logo-ball { animation: spin 1.2s linear infinite; }
 @media (max-width: 440px) { .logo-ball { width: 20px; height: 20px; } }
 
-
 /* placar ao vivo, embaixo dos times */
 .livesc { display: flex; align-items: baseline; justify-content: center; gap: 12px; margin: 10px 0 2px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, #ff3b30 12%, transparent); }
 .livesc small { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: #ff5a4d; }
 .livesc b { font: 800 28px/1 "Barlow Condensed", sans-serif; letter-spacing: 1px; }
 .livesc b i { font-style: normal; opacity: .55; margin: 0 6px; font-size: .7em; }
-
 
 /* jogos atrasados / adiados de rodadas anteriores */
 .latebox { margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, #f5a524 55%, var(--line)); background: color-mix(in srgb, #f5a524 11%, var(--card)); }
@@ -1904,7 +1784,6 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .latechip:hover { border-color: #f5a524; }
 .latebar { margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, #f5a524 14%, transparent); color: #f5a524; font-size: 12.5px; font-weight: 700; }
 .latebar.adi { background: var(--field); color: var(--mute); }
-
 
 /* placar do jogo encerrado: vermelho na La Liga, roxo na Premier League (antes era azul fixo) */
 :root[data-league] .score.real {
@@ -1934,7 +1813,6 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .st.late { background: color-mix(in srgb, #f5a524 16%, transparent); color: #f5a524; }
 .gd-pill.late { color: #f5a524; border-color: #f5a524; }
 .rk-sc { color: var(--brand); font-size: 11px; font-weight: 700; }
-
 
 /* 8. Visitante que vence · Admin · Hall da Fama · PIN ====================== */
 .awtag { font-style: normal; font-weight: 700; font-size: 12px; color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, transparent); padding: 2px 8px; border-radius: 99px; margin-left: 6px; white-space: nowrap; }
@@ -2018,3 +1896,56 @@ table.cls .z-cf td { background: color-mix(in srgb, var(--z-cf) 9%, transparent)
 .rl-pt.p3 { color: #19a866; } .rl-pt.p1 { color: var(--brand); } .rl-pt.p0 { color: var(--bad); }
 .rl-d { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--mute); font-size: 14px; line-height: 1.45; }
 .rl p.rl-ex { margin: 0; font-size: 13px; }
+
+/* ===== Visual mais limpo: menos brilho, menos enfeite, mais espaço para o que importa ===== */
+body { background: var(--bg); }                                   /* sem o quadriculado de pontinhos */
+body::before { opacity: .5; animation: none; }                    /* brilho de fundo mais fraco e parado */
+
+/* banner do topo (Jogos): mais baixo, taça pequena, sem estrelas girando nem feixes de luz */
+.uhero { min-height: 0; padding: 16px clamp(16px, 3vw, 28px); margin-bottom: 12px; grid-template-columns: 1fr auto; text-align: left; }
+.uhero h2 { display: flex; align-items: baseline; gap: .3em; font-size: clamp(30px, 6.5vw, 44px); line-height: 1; }
+.uhero h2 em { font-size: 1em; letter-spacing: .08em; }
+.uhero p { margin-top: 6px; font-size: 13px; letter-spacing: 2px; }
+.ubeam, .uorb .ring { display: none; }
+.uorb { width: 74px; height: 74px; transform: none; margin: 0; order: 0; }
+.uorb .core.taca-h { width: 46px; height: 58px; margin: -29px 0 0 -23px; }
+@media (max-width: 560px) { .uhero { grid-template-columns: 1fr auto; text-align: left; } .uorb { order: 0; transform: none; margin: 0; } }
+
+/* banners das outras abas (Ranking, Regras, Usuário...) */
+.rk-hero { padding: 12px 16px; margin-bottom: 12px; }
+.rk-hero-txt h2 { font-size: clamp(24px, 6vw, 32px); }
+.rk-hero-txt p { margin-top: 2px; font-size: 13px; }
+.rk-hero-orb { width: 44px; height: 44px; font-size: 22px; animation: none; box-shadow: none; }
+
+/* aviso de jogos em destaque: curto e discreto */
+.featinfo { margin: 0 0 10px; padding: 8px 12px; font-size: 13.5px; line-height: 1.35; }
+.featinfo small { color: var(--mute); font-size: 12.5px; }
+.featinfo span { margin: 4px 6px 0 0; padding: 1px 8px; font-size: 12.5px; }
+
+/* cards de jogo: sem desenho de campo atrás do placar, fundo liso, borda suave */
+.game::before { display: none; }
+.game { background: var(--card); box-shadow: none; border-radius: 16px; }
+.game.feat { box-shadow: 0 0 0 1px var(--z-tit); }
+.game.live { box-shadow: 0 0 0 1px var(--brand); }
+
+/* botão "Detalhes do jogo": vira um link discreto no rodapé do card */
+.game .gdbtn { margin-top: 8px; padding: 6px 2px 0; gap: 6px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--mute); font-size: 13.5px; font-weight: 600; }
+.game .gdbtn::before { display: none; }
+.game .gdbtn:hover { color: var(--ink); box-shadow: none; }
+.game .gdbtn .gd-ic, .game .gdbtn .gd-tx small { display: none; }
+.game .gdbtn i { font-size: 20px; color: var(--mute); }
+
+/* barra "Salvar todos os palpites": menor e numa linha só */
+.saveall { flex-wrap: nowrap; gap: 8px; padding: 5px 6px 5px 5px; margin-top: 12px; box-shadow: 0 10px 22px -14px rgba(0, 0, 0, .7); }
+.saveall .btn { padding: 8px 14px; font-size: 14px; }
+.saveall small { padding-right: 6px; font-size: 12.5px; white-space: nowrap; }
+.lgsw { margin-bottom: 10px; }
+.lgsw button.on { box-shadow: none; }
+@media (max-width: 440px) { .lgsw button { font-size: 15px; padding: 10px 6px; gap: 6px; letter-spacing: .3px; } }
+
+/* tema claro e topo: sem círculo pulsando, sem brilho colorido forte, sem fio de luz animado */
+:root:not([data-theme="dark"]) body::after { display: none; }
+:root:not([data-theme="dark"]) body::before { animation: none; opacity: .55; }
+:root:not([data-theme="dark"]) :is(.game, .panel, .empty) { background-image: none; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+.top::before { display: none; }
+.top::after { animation: none; opacity: .3; }
