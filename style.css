@@ -1949,3 +1949,38 @@ body::before { opacity: .5; animation: none; }                    /* brilho de f
 :root:not([data-theme="dark"]) :is(.game, .panel, .empty) { background-image: none; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
 .top::before { display: none; }
 .top::after { animation: none; opacity: .3; }
+
+
+/* ===== v14: abas da janela de detalhes + zebra da rodada ===== */
+.sc-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 4px 0 14px; padding: 4px; border-radius: 16px; background: var(--field); border: 1px solid var(--line); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .1); }
+.sc-tab { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 11px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--mute); cursor: pointer;
+  font: 800 15px/1.1 "Barlow Condensed", sans-serif; letter-spacing: .6px; text-transform: uppercase; transition: background .25s, color .25s, box-shadow .25s, transform .15s; }
+.sc-tab i { font-style: normal; font-size: 17px; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.sc-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-tab:hover:not(.on) { color: var(--ink); background: color-mix(in srgb, var(--brand) 9%, transparent); }
+.sc-tab:active { transform: scale(.97); }
+.sc-tab.on { color: var(--brand-ink); background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 60%, #000)); box-shadow: 0 8px 18px -8px var(--brand); }
+.sc-tab.on i { transform: scale(1.2) rotate(-8deg); }
+.gd-body { animation: gdfade .3s both; }
+@keyframes gdfade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.gd-body .ci-title { display: flex; align-items: center; gap: 8px; }
+.gd-body .ci-title::before { content: ""; width: 4px; height: 15px; border-radius: 4px; background: var(--brand); }
+@media (max-width: 480px) { .sc-tab { padding: 10px 6px; font-size: 13.5px; gap: 6px; } .sc-tab i { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .gd-body { animation: none; } .sc-tab i { transition: none; } }
+
+/* zebra */
+.zebb { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 10px; padding: 6px 12px 6px 18px; width: fit-content; max-width: 100%; border-radius: 10px; overflow: hidden;
+  background: var(--field); border: 1px solid color-mix(in srgb, var(--ink) 28%, var(--line)); font-size: 13px; }
+.zebb::before, .zebinfo::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 7px; background: repeating-linear-gradient(135deg, var(--ink) 0 5px, var(--card) 5px 10px); }
+.zebb b { font: 800 14px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .5px; text-transform: uppercase; }
+.zebb span { color: var(--mute); font-weight: 600; }
+.gdsheet > .sh-body > .zebb { margin: -2px auto 12px; }
+.game.zebra { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 25%, var(--line)); }
+.zbtag { font-style: normal; font-weight: 700; font-size: 12px; margin-left: 6px; padding: 2px 8px; border-radius: 99px; white-space: nowrap; color: var(--ink); background: color-mix(in srgb, var(--ink) 11%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); }
+.zebinfo { position: relative; display: flex; align-items: center; gap: 12px; margin: 0 0 10px; padding: 9px 12px 9px 20px; border-radius: 12px; overflow: hidden; background: var(--field); border: 1px solid var(--line); font-size: 13.5px; line-height: 1.35; }
+.zebinfo.has { border-color: color-mix(in srgb, var(--ink) 35%, var(--line)); }
+.zebinfo > i { font-style: normal; font-size: 26px; flex: none; }
+.zebinfo > div { display: grid; gap: 2px; min-width: 0; }
+.zebinfo b { font-weight: 800; }
+.zebinfo small { color: var(--mute); font-size: 12.5px; }
+.zebinfo .zi-g { font: 800 17px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .3px; }
