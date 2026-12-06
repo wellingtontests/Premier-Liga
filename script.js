@@ -27,6 +27,7 @@ const ADM_COL = 'ligas_admin';   // ajustes do administrador (placar/adiamento) 
 const ADMIN_ID = 'wellington';   // só quem entra com este usuário (e confirma o PIN) vê o painel de administrador
 const ADMIN_WA = '5518997791322';
 const ADMIN_GOOGLE = false;      // true = o painel também exige login com a conta Google do administrador (mais seguro; veja as regras do Firestore)
+const ZEBRA_BONUS = 2, ZEBRA_MAX = 0.4, ZEBRA_MIN = 3;   // zebra da rodada: +2 pts; vale se até 40% acertaram e ao menos 3 palpitaram
 const AWAY_BONUS = 1;            // visitante que vence: +1 para quem acertou a vitória de fora
 
 
@@ -342,7 +343,35 @@ const isFeat = g => featIds(g.round).has(g.id);
 const nz = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 /* visitante que vence: palpitou vitória de quem joga fora e o visitante venceu -> +1 (bônus fixo, não dobra nos destaques) */
 const awayPts = (g, picks) => { const p = picks[g.id]; return p && g.done && p[1] > p[0] && g.as > g.hs ? AWAY_BONUS : 0; };
-const bonus = (g, picks) => awayPts(g, picks);
+/* zebra da rodada: entre os jogos encerrados, o resultado (casa / empate / fora) que MENOS gente acertou.
+   Quem acertou esse resultado leva +ZEBRA_BONUS (fixo, não dobra). Só vale quando a rodada termina. */
+const outcome = (h, a) => h > a ? 'h' : h < a ? 'a' : 'd';
+const zebraMemo = {};
+function zebraOf(r) {
+  if (!r) return null;
+  const gl = games().filter(g => g.round === r); if (!gl.length) return null;
+  const ds = gl.map(g => g.done ? g.id + ':' + g.hs + '-' + g.as : g.adiado ? 'a' : '0').join(','), key = state.league + ':' + r, m = zebraMemo[key];
+  if (m && m.pl === state.players && m.ds === ds) return m.v;
+  const players = Object.values(state.players); let best = null;
+  gl.filter(g => g.done).forEach(g => {
+    const real = outcome(g.hs, g.as); let n = 0, ok = 0;
+    players.forEach(p => { const pk = p.picks[g.id]; if (Array.isArray(pk)) { n++; if (outcome(pk[0], pk[1]) === real) ok++; } });
+    if (n < ZEBRA_MIN) return;
+    const share = ok / n;
+    if (!best || share < best.share || (share === best.share && g.when < best.g.when)) best = { g, n, ok, share };
+  });
+  const open = gl.some(g => !g.done && !g.adiado);
+  const v = best && best.share <= ZEBRA_MAX ? { id: best.g.id, n: best.n, ok: best.ok, share: best.share, final: !open } : null;
+  zebraMemo[key] = { pl: state.players, ds, v };
+  return v;
+}
+const isZebra = g => zebraOf(g.round)?.id === g.id;
+const zebraPts = (g, picks) => {
+  if (!g.done || !Array.isArray(picks[g.id])) return 0;
+  const z = zebraOf(g.round);
+  return z && z.final && z.id === g.id && outcome(picks[g.id][0], picks[g.id][1]) === outcome(g.hs, g.as) ? ZEBRA_BONUS : 0;
+};
+const bonus = (g, picks) => awayPts(g, picks) + zebraPts(g, picks);
 const mult = g => isFeat(g) ? FEAT_X : 1;
 const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0) * mult(g) + bonus(g, picks), 0);
 function stats(picks) {
@@ -378,7 +407,7 @@ function groupPicks(g, forceOpen) {   // palpites dos outros só aparecem depois
   all.sort((a, b) => (b.id === state.me?.id) - (a.id === state.me?.id));
   return `<details class="amigos" data-g="${g.id}" ${forceOpen || state.openG?.has(g.id) ? 'open' : ''}><summary>Palpites da galera (${all.length})</summary><ul>${all.map(p => {
     const pt = points(p.picks[g.id], g);
-    return `<li><span class="tn">${avatarOf(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g) + bonus(g, p.picks)}</span>`}${rxRow(g, p)}</li>`; }).join('')}</ul></details>`;
+    return `<li><span class="tn">${avatarOf(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt * mult(g) + bonus(g, p.picks)}${zebraPts(g, p.picks) ? ' 🦓' : ''}</span>`}${rxRow(g, p)}</li>`; }).join('')}</ul></details>`;
 }
 const verdict = pt => pt === 3 ? '<span class="vd v3">✓ Cravou</span>' : pt === 1 ? '<span class="vd v1">✓ Acertou o vencedor</span>' : pt === 0 ? '<span class="vd v0">✗ Errou</span>' : '<span class="vd vw">⏳ Aguardando</span>';
 function picksPanel(r) {
@@ -445,6 +474,18 @@ function crowd(g) {   // % da galera em casa / empate / fora — aparece a qualq
     <div class="cleg">${seg('h', ph, g.home)}${seg('d', pd, 'Empate')}${seg('a', pa, g.away)}</div>
     <p class="ci-note">${n} ${n === 1 ? 'palpite' : 'palpites'}${locked ? ` · placar mais votado: <b>${esc(top[0])}</b> (${top[1]} ${top[1] === 1 ? 'voto' : 'votos'})` : ' · só as porcentagens aparecem antes do jogo'}${mk ? ' · seu palpite está destacado' : ''}</p>`;
 }
+function zebBanner(g) {
+  const z = zebraOf(g.round); if (!z || z.id !== g.id) return '';
+  return `<div class="zebb"><b>🦓 Zebra da rodada</b><span>só ${Math.round(z.share * 100)}% acertaram${z.final ? ` · +${ZEBRA_BONUS} pts` : ' · provisória'}</span></div>`;
+}
+function zebraInfo(r) {
+  const gl = games().filter(g => g.round === r); if (!gl.length) return '';
+  const z = zebraOf(r), g = z && gl.find(x => x.id === z.id);
+  const t = g ? `<b>${z.final ? 'Zebra da rodada' : 'Zebra provisória'}</b><span class="zi-g">${esc(g.home)} ${g.hs} × ${g.as} ${esc(g.away)}</span><small>só ${z.ok} de ${z.n} acertaram o resultado · ${z.final ? `quem acertou leva <b>+${ZEBRA_BONUS} pts</b>` : 'os pontos entram quando a rodada terminar'}</small>`
+    : gl.every(x => x.done || x.adiado) && gl.some(x => x.done) ? `<b>Sem zebra nesta rodada</b><small>a galera acertou os resultados</small>`
+    : `<b>Zebra da rodada</b><small>o resultado que quase ninguém previu rende <b>+${ZEBRA_BONUS} pts</b> · aparece conforme os jogos terminam</small>`;
+  return `<div class="zebinfo ${g ? 'has' : ''}"><i aria-hidden="true">🦓</i><div>${t}</div></div>`;
+}
 function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], dv = state.draft[g.id], pts = points(p, g), sb = bonus(g, myPicks()), pv = pts == null ? (sb || null) : pts * mult(g) + sb;
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
@@ -460,10 +501,10 @@ function card(g, i = 0) {
         <input type="number" inputmode="numeric" min="0" max="30" data-a="${g.id}" value="${dv ? dv[1] : p ? p[1] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.away)}">
       </div>`;
   let foot;
-  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}${awayPts(g, myPicks()) ? ' <em class="awtag">🚌 +' + AWAY_BONUS + ' visitante</em>' : ''}</span><span class="pts p${pts ?? 0}">${p || sb ? (pts === 3 ? '🎯 ' : '') + '+' + pv + ' pt' + (pv === 1 ? '' : 's') : 'sem palpite'}</span>`;
+  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}${awayPts(g, myPicks()) ? ' <em class="awtag">🚌 +' + AWAY_BONUS + ' visitante</em>' : ''}${zebraPts(g, myPicks()) ? ' <em class="zbtag">🦓 +' + ZEBRA_BONUS + ' zebra</em>' : ''}</span><span class="pts p${pts ?? 0}">${p || sb ? (pts === 3 ? '🎯 ' : '') + '+' + pv + ' pt' + (pv === 1 ? '' : 's') : 'sem palpite'}</span>`;
   else if (locked) foot = `<span>Palpites fechados${p ? ` · seu palpite ${p[0]} × ${p[1]}` : ''}</span>`;
   else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
-  return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}
+  return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''} ${isFeat(g) ? 'feat' : ''} ${isZebra(g) ? 'zebra' : ''}" style="--i:${Math.min(i, 14)}">${isFeat(g) ? `<div class="featb">🔥 Jogo em destaque · pontos x${FEAT_X}</div>` : ''}${zebBanner(g)}
     <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>${lb}
     <div class="row"><div class="tm ${hw}" data-gd="${g.id}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}" data-gd="${g.id}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
     ${lv}<div class="foot">${foot}</div>${g.home === TBD && g.away === TBD ? '' : `<button class="gdbtn" data-gd="${g.id}"><span class="gd-ic" aria-hidden="true">📊</span><span class="gd-tx"><span>Detalhes do jogo</span><small>% da galera · forma · posição</small></span><i>›</i></button>`}</article>`;
@@ -487,10 +528,10 @@ function gdHtml(g) {
   const st = g.done ? '<span class="gd-pill end">Encerrado</span>' : atrasado(g) ? '<span class="gd-pill late">⏳ Em atraso</span>' : Date.now() >= g.when ? `<span class="gd-pill live"><i class="dot"></i>${g.ht ? 'Intervalo' : 'Ao vivo'}</span>` : '';
   const mid = `<div class="gd-mid2" style="display:grid;justify-items:center;gap:3px;text-align:center">${g.done ? `<div class="gd-sc">${g.hs}<small>×</small>${g.as}</div><span class="gd-d">${esc(dia1)} · ${hr}</span>` : g.live ? `<span class="gd-d">${esc(dia1)} · ${hr}</span><div class="gd-sc">${g.lh}<small>×</small>${g.la}</div>` : `<span class="gd-d">${esc(dia1)}</span><div class="gd-hr">${hr}</div><span class="gd-x">×</span>`}${st}</div>`;
   const head = `<div class="gd-head"><div class="gd-vs-row" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px"><div class="gd-t">${crest(g.hb)}<b>${esc(g.home)}</b></div>${mid}<div class="gd-t">${crest(g.ab)}<b>${esc(g.away)}</b></div></div></div>`;
-  const tabs = `<div class="sc-tabs" role="tablist">${[['galera', '👥 Palpites da galera'], ['forma', '📈 Forma e posição']].map(([k, l]) => `<button role="tab" class="sc-tab ${k === tab ? 'on' : ''}" data-gdtab="${k}"><span>${l}</span></button>`).join('')}</div>`;
+  const tabs = `<div class="sc-tabs" role="tablist">${[['galera', '👥', 'Palpites da galera'], ['forma', '📈', 'Forma e posição']].map(([k, ic, l]) => `<button role="tab" aria-selected="${k === tab}" class="sc-tab ${k === tab ? 'on' : ''}" data-gdtab="${k}"><i aria-hidden="true">${ic}</i><span>${l}</span></button>`).join('')}</div>`;
   const body = tab === 'forma' ? gdForma(g)
     : `<h5 class="ci-title" style="margin-top:4px">Em quem a galera apostou</h5>${crowd(g)}<h5 class="ci-title">Quem votou em quem</h5>${groupPicks(g, true) || '<p class="ci-note">Sem palpites neste jogo.</p>'}`;
-  return `${head}${tabs}<div class="gd-body">${body}</div>`;
+  return `${head}${zebBanner(g)}${tabs}<div class="gd-body" data-t="${tab}">${body}</div>`;
 }
 function fillGd() {
   const g = games().find(x => x.id === state.gd), box = $('#gdbody'); if (!g || !box) return;
@@ -528,7 +569,7 @@ function renderJogos() {
     <select id="rsel" aria-label="Escolher rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n =>
       `<option value="${n}" ${n === state.round ? 'selected' : ''}>${RN(n)}${n === currentRound() ? ' (atual)' : ''}${pend.has(n) ? ' ⏳' : ''}</option>`).join('')}</select>
     <button class="nav" data-r="1" ${state.round >= ROUNDS ? 'disabled' : ''} aria-label="Próxima rodada">›</button></div>
-    ${featInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}${state.me && (list.some(g => Date.now() < g.when && !g.done) || Object.keys(state.draft).length) ? `<div class="saveall"><button class="btn" id="saveall">💾 Salvar todos os palpites</button><small id="sa-n"></small></div>` : ''}`;
+    ${featInfo(state.round)}${zebraInfo(state.round)}${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}${state.me && (list.some(g => Date.now() < g.when && !g.done) || Object.keys(state.draft).length) ? `<div class="saveall"><button class="btn" id="saveall">💾 Salvar todos os palpites</button><small id="sa-n"></small></div>` : ''}`;
   updSaveAll();
 }
 /* salvar todos de uma vez: lê os campos da rodada aberta e grava tudo em uma única escrita */
@@ -859,6 +900,13 @@ function renderRegras() {
       ${row('Errou', '0 pt', 'p0')}
     </ul>`)}
     ${card('🚌', 'Bônus do visitante', `<p>Se você apostou que o <b>visitante vence</b> e ele ganhou, leva <b>+${A} pt</b> além dos pontos normais do jogo. Esse bônus é fixo: não dobra nos jogos em destaque.</p>`)}
+    ${card('🦓', 'Zebra da rodada', `<p>Em cada rodada pode existir <b>uma zebra</b>: o jogo encerrado em que <b>menos gente acertou o resultado</b> (vitória de um lado, do outro ou empate). Quem acertou esse resultado leva <b>+${ZEBRA_BONUS} pts</b> além dos pontos normais.</p>
+      <ul class="rl-d">
+        <li>Só vira zebra se <b>no máximo ${Math.round(ZEBRA_MAX * 100)}%</b> de quem palpitou no jogo acertou, e se pelo menos <b>${ZEBRA_MIN} pessoas</b> palpitaram nele.</li>
+        <li>Vale acertar só o vencedor ou o empate: não precisa cravar o placar. O bônus é fixo e não dobra nos destaques.</li>
+        <li>Os pontos entram quando todos os jogos da rodada terminam (jogo adiado não segura). Antes disso a zebra é <b>provisória</b> e pode mudar.</li>
+        <li>Se duas partidas empatarem na porcentagem, vale a que começou primeiro.</li>
+      </ul>`)}
     ${card('🔥', 'Jogos em destaque', `<p>Em cada rodada, <b>${FEAT_N} jogos</b> são sorteados como destaque (os mesmos para todo mundo, em cada liga). Neles, os pontos valem <b>x${X}</b>.</p>
       <ul class="rl-l">
         ${row('Placar exato no destaque', 3 * X + ' pts', 'p3')}
@@ -904,7 +952,7 @@ function allPicksView() {
   const rows = mine_.map(g => {
     const pk = p.picks[g.id], pt = points(pk, g), tot_ = g.done ? (pt || 0) * mult(g) + bonus(g, p.picks) : null;
     return `<li class="ap-g ${g.done ? (pt === 3 ? 'h3' : pt === 1 ? 'h1' : 'h0') : ''}"><div class="ap-t"><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span><b class="ap-pk">${pk ? esc(pk[0]) + ' × ' + esc(pk[1]) : '—'}</b><span class="tn r">${esc(g.away)}${badge(g.ab, 'mini')}</span></div>
-        <div class="ap-m"><small>${g.done ? 'Real ' + g.hs + ' × ' + g.as : esc(fmt(g.when))}${isFeat(g) ? ' · 🔥 x2' : ''}</small>${tot_ === null ? '' : `<span class="pts p${pt === 3 ? 3 : pt === 1 ? 1 : 0}">+${tot_}</span>`}</div></li>`;
+        <div class="ap-m"><small>${g.done ? 'Real ' + g.hs + ' × ' + g.as : esc(fmt(g.when))}${isFeat(g) ? ' · 🔥 x2' : ''}${isZebra(g) ? ' · 🦓 zebra' : ''}</small>${tot_ === null ? '' : `<span class="pts p${pt === 3 ? 3 : pt === 1 ? 1 : 0}">+${tot_}</span>`}</div></li>`;
   }).join('');
   const one = `<div class="ap ap-one"><div class="ap-h"><b>${esc(RN(r))}</b><span class="ap-c">${mine_.length}/${gl.length}</span><span class="ap-p">${pts} pts</span></div>
       ${rows ? `<ul class="ap-l">${rows}</ul>` : '<p class="ci-note" style="margin:8px 2px">Nenhum palpite nesta rodada.</p>'}${miss ? `<p class="ci-note" style="margin:6px 2px 8px 12px">⏳ ${miss} ${miss === 1 ? 'jogo' : 'jogos'} ainda sem palpite · palpite na aba Jogos</p>` : ''}</div>`;
