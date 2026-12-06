@@ -26,6 +26,7 @@ const FB_COL = 'players_ligas';  // coleção própria das ligas (separada da Ch
 const ADM_COL = 'ligas_admin';   // ajustes do administrador (placar/adiamento) e Hall da Fama
 const ADMIN_ID = 'wellington';   // só quem entra com este usuário (e confirma o PIN) vê o painel de administrador
 const ADMIN_WA = '5518997791322';
+const ADMIN_GOOGLE = false;      // true = o painel também exige login com a conta Google do administrador (mais seguro; veja as regras do Firestore)
 const AWAY_BONUS = 1;            // visitante que vence: +1 para quem acertou a vitória de fora
 
 
@@ -63,8 +64,11 @@ function realCloud() {
     if (m) return m;
     const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
     const [a, f] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js')]);
-    m = { f, db: f.getFirestore(a.initializeApp(FB_CFG)) }; return m;
+    const app = a.initializeApp(FB_CFG); m = { f, app, db: f.getFirestore(app) }; return m;
   };
+  let au = null;   // login com Google (só o administrador usa): as regras do Firestore aceitam gravar em ligas_admin só com o e-mail dele
+  const loadAuth = async () => { if (au) return au; const { app } = await load();
+    const mod = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-auth.js`); au = { mod, auth: mod.getAuth(app) }; await au.auth.authStateReady?.(); return au; };
   return {
     async listen(cb, err) { const { f, db } = await load();
       f.onSnapshot(f.collection(db, FB_COL), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
@@ -74,6 +78,10 @@ function realCloud() {
     async meta(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), data, { merge: true }); },
     async joinGroup(id, code, name) { const { f, db } = await load(); await f.setDoc(f.doc(db, FB_COL, id), { groups: { [code]: name } }, { merge: true }); },
     async leaveGroup(id, code) { const { f, db } = await load(); await f.updateDoc(f.doc(db, FB_COL, id), { ['groups.' + code]: f.deleteField() }); },
+    async admPreload() { await loadAuth(); },
+    async admSignIn() { const { mod, auth } = await loadAuth(); if (auth.currentUser) return auth.currentUser.email;
+      return (await mod.signInWithPopup(auth, new mod.GoogleAuthProvider())).user.email; },
+    async admSignOut() { try { const { mod, auth } = await loadAuth(); await mod.signOut(auth); } catch {} },
     async admListen(cb, err) { const { f, db } = await load();
       f.onSnapshot(f.collection(db, ADM_COL), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
     async admPut(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, ADM_COL, id), data); },
@@ -1190,10 +1198,11 @@ function setLeague(lg) {
 
 /* ---------- administrador: ajustes dos jogos, Hall da Fama e PINs ---------- */
 function admErr(e) {
-  return e?.code === 'permission-denied' ? 'O Firestore não liberou a coleção "' + ADM_COL + '". Publique a regra dessa coleção (veja as instruções) e tente de novo.' : cloudMsg(e);
+  return e?.code === 'permission-denied' ? 'O banco recusou gravar em "' + ADM_COL + '". Confira se você entrou com a conta Google do administrador e se as regras do Firestore foram publicadas.' : cloudMsg(e);
 }
 function startAdmin() {
   if (!cloud.admListen) return;
+  if (ADMIN_GOOGLE && isAdmin()) cloud.admPreload?.().catch(() => {});
   const fail = e => { state.adm.err = admErr(e); renderSafe(); };
   cloud.admListen(list => {
     const ov = { pd: {}, pl: {} }, hall = [];
@@ -1281,7 +1290,9 @@ async function admAction(t) {
   try {
     if (a === 'unlock') {
       const out = $('#admerr'); if (out) out.textContent = ''; t.disabled = true;
-      try { const ex = await cloud.get(ADMIN_ID);
+      try {
+        if (ADMIN_GOOGLE && cloud.admSignIn) { try { await cloud.admSignIn(); } catch (e) { throw new Error(e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request' ? 'Entre com a conta Google do administrador para abrir o painel.' : 'Não consegui entrar com o Google (' + (e.code || e.message) + '). Veja se o domínio do site está em Authentication › Configurações › Domínios autorizados.'); } }
+        const ex = await cloud.get(ADMIN_ID);
         if (!ex || ex.pin !== await hash(ADMIN_ID + ':' + ($('#admpin').value || ''))) throw new Error('PIN errado.');
         state.adm.ok = true; }
       catch (e) { if (out) out.textContent = e.code ? cloudMsg(e) : e.message; t.disabled = false; return; }
@@ -1468,7 +1479,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team.' + state.league, state.team); play(); return render(); }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
-  if (t.id === 'logout') { state.me = null; state.adm.ok = false; state.adm.last = null; state.forgot = false; setGrp(''); state.pendingTeam = { pd: '', pl: '' }; store.set('me', null); return render(); }
+  if (t.id === 'logout') { if (ADMIN_GOOGLE && isAdmin()) cloud.admSignOut?.(); state.me = null; state.adm.ok = false; state.adm.last = null; state.forgot = false; setGrp(''); state.pendingTeam = { pd: '', pl: '' }; store.set('me', null); return render(); }
   if (t.id === 'login') {
     t.disabled = true; $('#lerr').textContent = '';
     try { await login($('#nm').value, $('#pin').value); if (state.me.mustPin) { state.userMode = 'perfil'; store.set('userMode', 'perfil'); state.secOpen.add('pin'); toast('Seu PIN foi redefinido: crie um novo agora 🔑'); } render();
