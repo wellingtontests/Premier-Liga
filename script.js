@@ -951,25 +951,70 @@ function renderRanking() {
   <p class="rk-hint">Toque no nome para ver os palpites. Os dos outros só aparecem quando o jogo termina.</p>
   ${sel ? picksPanel(sel) : ''}`}`;
 }
+
+/* ---------- aba Regras (menu do Ranking): pontuação e como o bolão funciona ---------- */
+function renderRegras() {
+  const card = (ic, tt, body) => `<article class="rl"><div class="rl-ic" aria-hidden="true">${ic}</div><div class="rl-b"><h3>${tt}</h3>${body}</div></article>`;
+  const row = (lbl, pts, cls = '') => `<li><span>${lbl}</span><b class="rl-pt ${cls}">${pts}</b></li>`;
+  const X = FEAT_X, A = AWAY_BONUS;
+  $('#v-regras').innerHTML = `<section class="rk-hero"><div class="rk-hero-txt"><h2>Regras</h2><p>Pontuação e como o bolão funciona</p></div><div class="rk-hero-orb" aria-hidden="true"><span>📜</span></div></section>
+  <div class="rl-wrap">
+    ${card('🎯', 'Pontuação de cada jogo', `<ul class="rl-l">
+      ${row('Acertou o placar exato (cravada)', '3 pts', 'p3')}
+      ${row('Acertou só o vencedor ou o empate', '1 pt', 'p1')}
+      ${row('Errou', '0 pt', 'p0')}
+    </ul>`)}
+    ${card('🚌', 'Bônus do visitante', `<p>Se você apostou que o <b>visitante vence</b> e ele ganhou, leva <b>+${A} pt</b> além dos pontos normais do jogo. Esse bônus é fixo: não dobra nos jogos em destaque.</p>`)}
+    ${card('🔥', 'Jogos em destaque', `<p>Em cada rodada, <b>${FEAT_N} jogos</b> são sorteados como destaque (os mesmos para todo mundo, em cada liga). Neles, os pontos valem <b>x${X}</b>.</p>
+      <ul class="rl-l">
+        ${row('Placar exato no destaque', 3 * X + ' pts', 'p3')}
+        ${row('Vencedor ou empate no destaque', X + ' pts', 'p1')}
+      </ul>
+      <p class="rl-ex">Exemplo: destaque, você crava um placar de vitória do visitante = ${3 * X} + ${A} (bônus do visitante) = <b>${3 * X + A} pts</b>.</p>`)}
+    ${card('⏱️', 'Prazo dos palpites', `<ul class="rl-d">
+      <li>Cada jogo fecha no <b>apito inicial</b>. Depois disso não dá para criar nem alterar o palpite.</li>
+      <li>Jogo adiado ou de rodada anterior que ainda vai acontecer: dá para palpitar até o apito inicial dele.</li>
+      <li>Os palpites dos outros só aparecem quando o jogo termina.</li>
+    </ul>`)}
+    ${card('🏆', 'Como o ranking é montado', `<ul class="rl-d">
+      <li><b>Geral:</b> soma de pontos da temporada inteira.</li>
+      <li><b>Rodada:</b> pontos só da rodada escolhida, com as mesmas regras.</li>
+      <li><b>Cravadas:</b> quem mais acertou placares exatos (empate: total de pontos).</li>
+      <li><b>Acerto %:</b> % de jogos já encerrados em que você acertou pelo menos o vencedor.</li>
+      <li><b>Desempate no geral:</b> mais pontos, depois mais cravadas, depois ordem alfabética.</li>
+    </ul>`)}
+    ${card('👥', 'Grupos e provocações', `<ul class="rl-d">
+      <li>Na aba <b>Grupos</b> você cria um grupo privado e compartilha a senha com os amigos para ter um ranking só de vocês.</li>
+      <li>Depois que o jogo termina, dá para reagir aos palpites dos outros com 👏 🤡 😭 🔥. As reações não valem pontos.</li>
+    </ul>`)}
+  </div>`;
+}
+
 function allPicksView() {
   const p = mine(); if (!p) return `<div class="empty">Entre no bolão para ver todos os seus palpites.</div>`;
   const rounds = [...new Set(games().map(g => g.round).filter(Boolean))].sort((a, b) => a - b), cur = currentRound();
-  if (!state.apOpen) state.apOpen = new Set([cur]);
+  if (!rounds.length) return `<div class="empty">Os jogos ainda estão carregando…</div>`;
+  if (!rounds.includes(state.apRound)) state.apRound = rounds.includes(cur) ? cur : rounds[0];
   const all = games().filter(g => p.picks[g.id]), tot = ptsOf(p), st = stats(p.picks);
   const head = `<div class="psum ap-sum"><span><b>${all.length}</b> palpites</span><span><b>${tot}</b> pts</span><span><b>${st.ex}</b> cravadas</span></div>`;
-  const body = rounds.map(r => {
-    const gl = games().filter(g => g.round === r).sort((a, b) => a.when - b.when), mine_ = gl.filter(g => p.picks[g.id]);
-    const pts = ptsRound(p.picks, r), miss = gl.filter(g => !g.done && Date.now() < g.when && !p.picks[g.id]).length;
-    const rows = mine_.map(g => {
-      const pk = p.picks[g.id], pt = points(pk, g), sv = null, sr = null, tot_ = g.done ? (pt || 0) * mult(g) + bonus(g, p.picks) : null;
-      const tag = sv ? `<small class="sc-tag-s ${sr || ''}">⚽ ${esc(scName(sv))}${sr === 'hit' ? ' ✓ +' + SC_BONUS : sr === 'miss' ? ' ✗' : ''}</small>` : '';
-      return `<li class="ap-g ${g.done ? (pt === 3 ? 'h3' : pt === 1 ? 'h1' : 'h0') : ''}"><div class="ap-t"><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span><b class="ap-pk">${pk ? esc(pk[0]) + ' × ' + esc(pk[1]) : '—'}</b><span class="tn r">${esc(g.away)}${badge(g.ab, 'mini')}</span></div>
-        <div class="ap-m"><small>${g.done ? 'Real ' + g.hs + ' × ' + g.as : esc(fmt(g.when))}${isFeat(g) ? ' · 🔥 x2' : ''}</small>${tag}${tot_ === null ? '' : `<span class="pts p${pt === 3 ? 3 : pt === 1 ? 1 : 0}">+${tot_}</span>`}</div></li>`;
-    }).join('');
-    return `<details class="ap" data-ap="${r}" ${state.apOpen.has(r) ? 'open' : ''}><summary><b>${esc(RN(r))}</b><span class="ap-c">${mine_.length}/${gl.length}</span><span class="ap-p">${pts} pts</span></summary>
-      ${rows ? `<ul class="ap-l">${rows}</ul>` : '<p class="ci-note" style="margin:8px 2px">Nenhum palpite nesta rodada.</p>'}${miss ? `<p class="ci-note" style="margin:6px 2px 2px">⏳ ${miss} ${miss === 1 ? 'jogo' : 'jogos'} ainda sem palpite</p>` : ''}</details>`;
+  const info = r => { const gl = games().filter(g => g.round === r).sort((a, b) => a.when - b.when); return { gl, mine_: gl.filter(g => p.picks[g.id]), pts: ptsRound(p.picks, r) }; };
+  const r = state.apRound, { gl, mine_, pts } = info(r);
+  const bar = `<div class="rk-filters ap-bar">
+    <button type="button" class="rk-f on" data-rmenu="apmenu" aria-haspopup="true" aria-expanded="false">${esc(RN(r))}</button>
+    <button type="button" class="rk-f-more on" data-rmenu="apmenu" aria-haspopup="true" aria-expanded="false" aria-label="Escolher rodada">☰</button>
+  </div>
+  <div id="apmenu" class="hmenu rk-menu ap-menu" role="menu" hidden>
+    ${rounds.map(n => { const i = info(n); return `<button type="button" role="menuitem" data-apround="${n}" class="${n === r ? 'on' : ''}">${esc(RN(n))}<small style="opacity:.7;font-weight:500"> — ${i.mine_.length}/${i.gl.length} · ${i.pts} pts</small></button>`; }).join('')}
+  </div>`;
+  const miss = gl.filter(g => !g.done && Date.now() < g.when && !p.picks[g.id]).length;
+  const rows = mine_.map(g => {
+    const pk = p.picks[g.id], pt = points(pk, g), tot_ = g.done ? (pt || 0) * mult(g) + bonus(g, p.picks) : null;
+    return `<li class="ap-g ${g.done ? (pt === 3 ? 'h3' : pt === 1 ? 'h1' : 'h0') : ''}"><div class="ap-t"><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span><b class="ap-pk">${pk ? esc(pk[0]) + ' × ' + esc(pk[1]) : '—'}</b><span class="tn r">${esc(g.away)}${badge(g.ab, 'mini')}</span></div>
+        <div class="ap-m"><small>${g.done ? 'Real ' + g.hs + ' × ' + g.as : esc(fmt(g.when))}${isFeat(g) ? ' · 🔥 x2' : ''}</small>${tot_ === null ? '' : `<span class="pts p${pt === 3 ? 3 : pt === 1 ? 1 : 0}">+${tot_}</span>`}</div></li>`;
   }).join('');
-  return head + `<div class="ap-wrap">${body}</div>`;
+  const one = `<div class="ap ap-one"><div class="ap-h"><b>${esc(RN(r))}</b><span class="ap-c">${mine_.length}/${gl.length}</span><span class="ap-p">${pts} pts</span></div>
+      ${rows ? `<ul class="ap-l">${rows}</ul>` : '<p class="ci-note" style="margin:8px 2px">Nenhum palpite nesta rodada.</p>'}${miss ? `<p class="ci-note" style="margin:6px 2px 8px 12px">⏳ ${miss} ${miss === 1 ? 'jogo' : 'jogos'} ainda sem palpite · palpite na aba Jogos</p>` : ''}</div>`;
+  return head + bar + `<div class="ap-wrap">${one}</div>`;
 }
 
 /* ---------- time do coração ---------- */
@@ -1038,6 +1083,7 @@ function render() {
   else if (state.view === 'grupos') renderGrupos();
   else if (state.view === 'usuario') renderUsuario();
   else if (state.view === 'hall') renderHall();
+  else if (state.view === 'regras') renderRegras();
   else renderRanking();
   if (state.gd && $('#gddlg') && !$('#gddlg').hidden) fillGd();
 }
@@ -1045,7 +1091,7 @@ function renderSafe() { // não apaga o que a pessoa está digitando
   if (document.activeElement?.matches?.('input,textarea,select')) { setPts(); return; }
   render();
 }
-const VIEWS = ['jogos', 'times', 'class', 'art', 'hall', 'ranking', 'grupos', 'usuario'];
+const VIEWS = ['jogos', 'times', 'class', 'art', 'hall', 'ranking', 'regras', 'grupos', 'usuario'];
 function swapView(v, dir) {
   state.view = v; play(String(dir || ''));
   document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -1056,14 +1102,25 @@ function swapView(v, dir) {
 }
 /* ---------- menu hambúrguer (Jogos, Classificação, Artilharia) ---------- */
 const HM_NAMES = { jogos: 'Jogos', class: 'Classificação', art: 'Artilharia', hall: 'Hall da Fama' };
+const RK_NAMES = { ranking: 'Ranking', regras: 'Regras' };
 function syncMenu(v) {
-  const inside = v in HM_NAMES;
-  document.querySelectorAll('[data-hm]').forEach(b => { b.classList.toggle('on', inside); const l = b.querySelector('.hm-l'); if (l) l.textContent = inside ? HM_NAMES[v] : 'Futebol'; });
-  document.querySelectorAll('#hmenu button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  [['fut', HM_NAMES, 'Futebol'], ['rk', RK_NAMES, 'Ranking']].forEach(([key, names, def]) => {
+    const inside = v in names;
+    document.querySelectorAll(`[data-hm="${key}"]`).forEach(b => { b.classList.toggle('on', inside); const l = b.querySelector('.hm-l'); if (l) l.textContent = inside ? names[v] : def; });
+  });
+  document.querySelectorAll('#hmenu button, #rkmenu button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
 }
-function closeHm() { const m = $('#hmenu'); if (!m || m.hidden || m.classList.contains('closing')) return; document.querySelectorAll('[data-hm]').forEach(b => b.setAttribute('aria-expanded', 'false')); m.classList.add('closing'); setTimeout(() => { m.hidden = true; m.classList.remove('closing'); }, 160); }
+function closeHm(except) {
+  document.querySelectorAll('[data-hm]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  ['#hmenu', '#rkmenu'].forEach(sel => {
+    const m = $(sel); if (!m || m === except || m.hidden || m.classList.contains('closing')) return;
+    m.classList.add('closing'); setTimeout(() => { m.hidden = true; m.classList.remove('closing'); }, 160);
+  });
+}
 function toggleHm(btn) {
-  const m = $('#hmenu'); if (!m.hidden) return closeHm();
+  const m = $(btn.dataset.hm === 'rk' ? '#rkmenu' : '#hmenu'); if (!m) return;
+  if (!m.hidden && !m.classList.contains('closing')) return closeHm();
+  closeHm(m);
   m.classList.remove('closing'); m.hidden = false; const r = btn.getBoundingClientRect();
   if (innerWidth <= 820) {   // barra inferior: abre pra cima
     m.style.top = Math.max(8, Math.round(r.top - m.offsetHeight - 10)) + 'px';
@@ -1189,7 +1246,7 @@ function setLeague(lg) {
   state.gen++; state.league = lg; store.set('league', lg);
   state.all = store.get('games.' + lg, { ts: 0, g: [] }); state.tbl = store.get('tbl.' + lg, null);
   state.scorers = store.get('scorers.' + lg, []); state.squads = store.get('squads.' + lg, {});
-  state.team = store.get('team.' + lg, ''); state.who = ''; state.draft = {}; state.apOpen = null; state.gd = ''; state.loading = false;
+  state.team = store.get('team.' + lg, ''); state.who = ''; state.draft = {}; state.apOpen = null; state.apRound = null; state.gd = ''; state.loading = false;
   applyOvAll(); state.adm.round = 0;
   state.round = games().length ? currentRound() : 0;
   syncLeagueUI(); setStatus('');
@@ -1400,10 +1457,12 @@ async function pinAction(t) {
 }
 
 /* ---------- eventos ---------- */
+function closeRmenus() { ['#rmenu', '#apmenu'].forEach(q => { const m = $(q); if (m) { m.hidden = true; m.classList.remove('closing'); } }); document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+addEventListener('scroll', () => { const m = $('#apmenu'); if (m && !m.hidden) closeRmenus(); }, { passive: true });
 document.addEventListener('click', async e => {
   if (!e.target.closest('#tpick')) $('#tpick')?.classList.remove('open');
-  if (!e.target.closest('#hmenu,[data-hm]')) closeHm();
-  if (!e.target.closest('#rmenu,[data-rmenu]')) { const m = $('#rmenu'); if (m && !m.hidden) { m.hidden = true; document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); } }
+  if (!e.target.closest('#hmenu,#rkmenu,[data-hm]')) closeHm();
+  if (!e.target.closest('#rmenu,#apmenu,[data-rmenu]')) closeRmenus();
   const gdEl = e.target.closest('[data-gd]'); if (gdEl && !e.target.closest('input,select')) return openGd(gdEl.dataset.gd);
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.lg) return setLeague(t.dataset.lg);
@@ -1411,7 +1470,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.gdclose !== undefined) return closeGd();
   if (t.dataset.gdtab) { state.gdTab = t.dataset.gdtab; return fillGd(); }
   if (t.dataset.hm !== undefined) return toggleHm(t);
-  if (t.closest('#hmenu')) closeHm();
+  if (t.closest('#hmenu,#rkmenu')) closeHm();
   if (t.dataset.tmenu !== undefined) { const o = $('#tpick').classList.toggle('open'); t.setAttribute('aria-expanded', o); return; }
   if (t.dataset.sc) return state.me ? openSc(t.dataset.sc) : show('usuario');
   if (t.dataset.scclose !== undefined) return closeSc();
@@ -1441,8 +1500,10 @@ document.addEventListener('click', async e => {
     document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false'));
     return render();
   }
+  if (t.dataset.apround) { state.apRound = +t.dataset.apround; closeRmenus(); return render(); }
   if (t.dataset.rmenu !== undefined) {
-    const m = $('#rmenu'); if (!m) return;
+    const m = $(t.dataset.rmenu ? '#' + t.dataset.rmenu : '#rmenu'); if (!m) return;
+    ['#rmenu', '#apmenu'].forEach(q => { const o = $(q); if (o && o !== m) o.hidden = true; });
     const open = m.hidden;
     if (open) {
       m.hidden = false; m.classList.remove('closing');
@@ -1450,6 +1511,7 @@ document.addEventListener('click', async e => {
       m.style.top = Math.round(r.bottom + 8) + 'px';
       m.style.left = Math.max(8, Math.min(r.left, innerWidth - (m.offsetWidth || 210) - 8)) + 'px';
       t.setAttribute('aria-expanded', 'true');
+      const on = m.querySelector('button.on'); if (on && m.id === 'apmenu') m.scrollTop = Math.max(0, on.offsetTop - m.clientHeight / 2 + on.offsetHeight / 2);
     } else {
       t.setAttribute('aria-expanded', 'false');
       m.classList.add('closing');
