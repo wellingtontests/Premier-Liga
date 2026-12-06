@@ -3,15 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Champites</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%233d8bff'/%3E%3Cstop offset='1' stop-color='%230a2460'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cpath d='M32 10l4.2 12.8H50l-11 8 4.2 12.8L32 35.6 20.8 43.6 25 30.8 14 22.8h13.8z' fill='%23fff'/%3E%3C/svg%3E">
+<title>PremierLiga · Bolão de La Liga e Premier League</title>
+<meta name="description" content="Dê seus palpites nos jogos da La Liga e da Premier League 2026/27, dispute o ranking com os amigos e crie grupos privados.">
+<meta name="theme-color" content="#d3202f">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PremierLiga · Bolão de La Liga e Premier League">
+<meta property="og:description" content="Dê seus palpites, acumule pontos e dispute o ranking com os amigos.">
+<meta property="og:locale" content="pt_BR">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Crect width='64' height='64' rx='14'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23c)'%3E%3Cpath d='M0 0h64v64z' fill='%236a1fc9'/%3E%3Cpath d='M0 0v64h64z' fill='%23d3202f'/%3E%3C/g%3E%3Cg transform='translate(8 8) scale(2)' stroke='%23fff' stroke-width='1.3' stroke-linejoin='round' stroke-linecap='round' fill='none'%3E%3Ccircle cx='12' cy='12' r='9.2'/%3E%3Cpath d='M12 8.2l3.6 2.6-1.4 4.2H9.8l-1.4-4.2z' fill='%23fff'/%3E%3Cpath d='M12 8.2V3M15.6 10.8l4.6-1.5M14.2 15l2.8 4M9.8 15l-2.8 4M8.4 10.8L3.8 9.3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=14">
 <script>
   // aplica o tema antes de renderizar (evita piscar)
   try {
-    var t = localStorage.getItem('ucl26.theme') || 'dark';
+    var t = localStorage.getItem('ligas26.theme') || 'dark';
     document.documentElement.dataset.theme = t;
+    var l = JSON.parse(localStorage.getItem('ligas26.league')); document.documentElement.dataset.league = (l === 'pl' ? 'pl' : 'pd');
   } catch (e) {}
 </script>
 <script>
@@ -38,8 +47,8 @@
   <div class="ibox">
     <i class="iring"></i><i class="iring"></i><i class="iring"></i>
     <svg class="itaca" viewBox="0 0 120 150" aria-hidden="true"><use href="#taca"/></svg>
-    <h2 class="ititle">CHAMPIONS<em>LEAGUE</em></h2>
-    <p class="itag">Dê seu palpite · 2026/27</p>
+    <h2 class="ititle">PREMIER<em>LIGA</em></h2>
+    <p class="itag">La Liga · Premier League · 2026/27</p>
   </div>
 </div>
 <script>
@@ -56,7 +65,7 @@
 </script>
 <aside class="side">
 <header class="top">
-  <div class="brand"><span class="logo" aria-hidden="true"><svg class="logo-star" viewBox="0 0 24 24"><path d="M12 2.5l2.4 7.3H22l-6 4.4 2.3 7.3L12 17.2 5.7 21.5 8 14.2 2 9.8h7.6z"/></svg></span><h1>Champites</h1><b>UCL</b></div>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg class="logo-ball" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M12 8.2l3.6 2.6-1.4 4.2H9.8l-1.4-4.2z" fill="#fff"/><path d="M12 8.2V3M15.6 10.8l4.6-1.5M14.2 15l2.8 4M9.8 15l-2.8 4M8.4 10.8L3.8 9.3"/></svg></span><h1>PremierLiga</h1></div>
   <div class="top-right">
     <span id="pts-me" class="chip" title="Seus pontos">0 pts</span>
     <button id="theme" class="icon-btn" aria-label="Alternar tema claro/escuro"></button>
@@ -67,19 +76,23 @@
   <div class="tabs-in">
     <button class="hm-btn on" data-hm="fut" aria-haspopup="true" aria-expanded="false" aria-controls="hmenu"><span aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/></svg></span><span class="hm-l">Jogos</span></button>
     <button data-view="times" role="tab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg><span>Times</span></button>
-    <button data-view="chave" role="tab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5M4 18h5M9 6v12M9 12h6M15 12h5"/></svg><span>Mata-mata</span></button>
     <button class="hm-btn" data-hm="rk" aria-haspopup="true" aria-expanded="false" aria-controls="rkmenu"><span aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-7h5v7M9.5 20V5h5v15M15 20v-10h5v10"/></svg></span><span class="hm-l">Ranking</span></button>
+    <button data-view="grupos" role="tab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4 2 4 5"/></svg><span>Grupos</span></button>
     <i class="tabs-sep" aria-hidden="true"></i>
-    <button class="hm-btn tab-user" data-hm="usr" aria-haspopup="true" aria-expanded="false" aria-controls="usrmenu"><span aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></span><span class="hm-l">Usuário</span></button>
+    <button data-view="usuario" role="tab" class="tab-user"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>Usuário</span></button>
   </div>
 </nav>
 </aside>
 
 <main>
-  <section class="uhero" id="hero" aria-label="Champions League">
+  <div class="lgsw" id="lgsw" role="tablist" aria-label="Escolher liga">
+    <button type="button" role="tab" data-lg="pd"><i class="lgdot pd"></i>La Liga</button>
+    <button type="button" role="tab" data-lg="pl"><i class="lgdot pl"></i>Premier League</button>
+  </div>
+  <section class="uhero" id="hero" aria-label="La Liga">
     <i class="ubeam"></i><i class="ubeam b2"></i>
     <div>
-      <h2>CHAMPIONS<em>LEAGUE</em></h2>
+      <h2>LA<em>LIGA</em></h2>
       <p>Dê seu palpite · 2026/27</p>
     </div>
     <div class="uorb" aria-hidden="true">
@@ -91,7 +104,6 @@
   <div id="status" class="status" aria-live="polite"></div>
   <section id="v-jogos"></section>
   <section id="v-times" hidden></section>
-  <section id="v-chave" hidden></section>
   <section id="v-class" hidden></section>
   <section id="v-art" hidden></section>
   <section id="v-hall" hidden></section>
@@ -101,14 +113,10 @@
   <section id="v-usuario" hidden></section>
 </main>
 
-<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · 🔥 Jogo em destaque: <b>pontos x2</b> (2 por rodada) · 🚌 Apostou no visitante e ele venceu: <b>+1 pt</b> (não dobra) · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 31 · regras, hall da fama, admin e PIN</p></footer>
+<footer><p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a> · <a href="https://github.com/wellingtontests" target="_blank" rel="noopener">GitHub</a></p></footer>
 <div id="rkmenu" class="hmenu" role="menu" hidden>
   <button data-view="ranking" role="menuitem">🏆 Ranking</button>
   <button data-view="regras" role="menuitem">📜 Regras</button>
-</div>
-<div id="usrmenu" class="hmenu" role="menu" hidden>
-  <button data-view="usuario" role="menuitem">👤 Usuário</button>
-  <button data-view="grupos" role="menuitem">👥 Grupos</button>
 </div>
 <div id="hmenu" class="hmenu" role="menu" hidden>
   <button data-view="jogos" role="menuitem">⚽ Jogos</button>
@@ -116,6 +124,6 @@
   <button data-view="art" role="menuitem">🥇 Artilharia</button>
   <button data-view="hall" role="menuitem">🏛️ Hall da Fama</button>
 </div>
-<script src="script.js?v=31"></script>
+<script src="script.js?v=14"></script>
 </body>
 </html>
