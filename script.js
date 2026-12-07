@@ -413,12 +413,24 @@ const verdict = pt => pt === 3 ? '<span class="vd v3">✓ Cravou</span>' : pt ==
 function picksPanel(r) {
   const own = r.id === state.me?.id;
   const all = games().filter(g => r.picks[g.id]), hidden = own ? 0 : all.filter(g => !g.done).length;
-  const list = all.filter(g => own || g.done).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
+  const vis = all.filter(g => own || g.done);
+  const rounds = [...new Set(vis.map(g => g.round).filter(Boolean))].sort((a, b) => a - b);   // só rodadas com palpite visível
+  if (!rounds.includes(state.rkRound)) state.rkRound = rounds[rounds.length - 1];            // padrão: a rodada mais recente
+  const rr = state.rkRound;
+  const list = vis.filter(g => g.round === rr).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
+  const rinfo = n => ({ c: vis.filter(g => g.round === n).length, pts: ptsRound(r.picks, n) });
+  const rbar = rounds.length ? `<div class="rk-filters ap-bar">
+    <button type="button" class="rk-f on" data-rmenu="rkpmenu" aria-haspopup="true" aria-expanded="false">${esc(RN(rr))}</button>
+    <button type="button" class="rk-f-more on" data-rmenu="rkpmenu" aria-haspopup="true" aria-expanded="false" aria-label="Escolher rodada">☰</button>
+  </div>
+  <div id="rkpmenu" class="hmenu rk-menu ap-menu" role="menu" hidden>
+    ${rounds.map(n => { const i = rinfo(n); return `<button type="button" role="menuitem" data-rkpround="${n}" class="${n === rr ? 'on' : ''}">${esc(RN(n))}<small style="opacity:.7;font-weight:500"> — ${i.c} ${i.c === 1 ? 'jogo' : 'jogos'} · ${i.pts} pts</small></button>`; }).join('')}
+  </div>` : '';
   const st = stats(r.picks), pts = ptsOf(r);
   const sum = `<div class="psum"><span><b>${pts}</b> pts</span><span><b>${st.ex}</b> cravadas</span><span><b>${st.win}</b> vencedor</span><span><b>${st.miss}</b> erros</span></div>`;
-  return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${avatarOf(r)}Palpites de ${esc(r.name)}${own ? ' (você)' : ''}</h3>${sum}${list.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th>Resultado</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
+  return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${avatarOf(r)}Palpites de ${esc(r.name)}${own ? ' (você)' : ''}</h3>${sum}${rbar}${list.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th>Resultado</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
     const p = r.picks[g.id], pt = points(p, g);
-    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">${RN(g.round)}</small></td><td class="n">${p ? esc(p[0]) + ' × ' + esc(p[1]) : '—'}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${p ? verdict(pt) : '<span class="vd vw">só artilheiro</span>'}</td><td class="n">${!g.done ? '…' : '+' + ((pt || 0) * mult(g) + bonus(g, r.picks))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
+    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span></td><td class="n">${p ? esc(p[0]) + ' × ' + esc(p[1]) : '—'}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td>${p ? verdict(pt) : '<span class="vd vw">só artilheiro</span>'}</td><td class="n">${!g.done ? '…' : '+' + ((pt || 0) * mult(g) + bonus(g, r.picks))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${hidden ? 'Nenhum jogo dessa pessoa terminou ainda.' : 'Essa pessoa ainda não tem palpites.'}</div>`}${hidden ? `<p class="lock" style="margin:10px 0 0">🔒 ${hidden} ${hidden === 1 ? 'palpite escondido' : 'palpites escondidos'} até o jogo terminar.</p>` : ''}</div>`;
 }
 
 const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
@@ -1171,7 +1183,7 @@ function setLeague(lg) {
   state.gen++; state.league = lg; store.set('league', lg);
   state.all = store.get('games.' + lg, { ts: 0, g: [] }); state.tbl = store.get('tbl.' + lg, null);
   state.scorers = store.get('scorers.' + lg, []);
-  state.team = store.get('team.' + lg, ''); state.who = ''; state.draft = {}; state.apOpen = null; state.apRound = null; state.gd = ''; state.loading = false;
+  state.team = store.get('team.' + lg, ''); state.who = ''; state.draft = {}; state.apOpen = null; state.apRound = null; state.rkRound = null; state.gd = ''; state.loading = false;
   applyOvAll(); state.adm.round = 0;
   state.round = games().length ? currentRound() : 0;
   syncLeagueUI(); setStatus('');
@@ -1382,12 +1394,12 @@ async function pinAction(t) {
 }
 
 /* ---------- eventos ---------- */
-function closeRmenus() { ['#rmenu', '#apmenu'].forEach(q => { const m = $(q); if (m) { m.hidden = true; m.classList.remove('closing'); } }); document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
-addEventListener('scroll', () => { const m = $('#apmenu'); if (m && !m.hidden) closeRmenus(); }, { passive: true });
+function closeRmenus() { ['#rmenu', '#apmenu', '#rkpmenu'].forEach(q => { const m = $(q); if (m) { m.hidden = true; m.classList.remove('closing'); } }); document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+addEventListener('scroll', () => { const m = $('#apmenu') || $('#rkpmenu'); if ((m && !m.hidden) || ($('#rkpmenu') && !$('#rkpmenu').hidden)) closeRmenus(); }, { passive: true });
 document.addEventListener('click', async e => {
   if (!e.target.closest('#tpick')) $('#tpick')?.classList.remove('open');
   if (!e.target.closest('#hmenu,#rkmenu,[data-hm]')) closeHm();
-  if (!e.target.closest('#rmenu,#apmenu,[data-rmenu]')) closeRmenus();
+  if (!e.target.closest('#rmenu,#apmenu,#rkpmenu,[data-rmenu]')) closeRmenus();
   const gdEl = e.target.closest('[data-gd]'); if (gdEl && !e.target.closest('input,select')) return openGd(gdEl.dataset.gd);
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.lg) return setLeague(t.dataset.lg);
@@ -1420,10 +1432,11 @@ document.addEventListener('click', async e => {
     document.querySelectorAll('[data-rmenu]').forEach(b => b.setAttribute('aria-expanded', 'false'));
     return render();
   }
+  if (t.dataset.rkpround) { state.rkRound = +t.dataset.rkpround; closeRmenus(); return render(); }
   if (t.dataset.apround) { state.apRound = +t.dataset.apround; closeRmenus(); return render(); }
   if (t.dataset.rmenu !== undefined) {
     const m = $(t.dataset.rmenu ? '#' + t.dataset.rmenu : '#rmenu'); if (!m) return;
-    ['#rmenu', '#apmenu'].forEach(q => { const o = $(q); if (o && o !== m) o.hidden = true; });
+    ['#rmenu', '#apmenu', '#rkpmenu'].forEach(q => { const o = $(q); if (o && o !== m) o.hidden = true; });
     const open = m.hidden;
     if (open) {
       m.hidden = false; m.classList.remove('closing');
@@ -1431,7 +1444,7 @@ document.addEventListener('click', async e => {
       m.style.top = Math.round(r.bottom + 8) + 'px';
       m.style.left = Math.max(8, Math.min(r.left, innerWidth - (m.offsetWidth || 210) - 8)) + 'px';
       t.setAttribute('aria-expanded', 'true');
-      const on = m.querySelector('button.on'); if (on && m.id === 'apmenu') m.scrollTop = Math.max(0, on.offsetTop - m.clientHeight / 2 + on.offsetHeight / 2);
+      const on = m.querySelector('button.on'); if (on && (m.id === 'apmenu' || m.id === 'rkpmenu')) m.scrollTop = Math.max(0, on.offsetTop - m.clientHeight / 2 + on.offsetHeight / 2);
     } else {
       t.setAttribute('aria-expanded', 'false');
       m.classList.add('closing');
