@@ -1984,3 +1984,158 @@ body::before { opacity: .5; animation: none; }                    /* brilho de f
 .zebinfo b { font-weight: 800; }
 .zebinfo small { color: var(--mute); font-size: 12.5px; }
 .zebinfo .zi-g { font: 800 17px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .3px; }
+
+/* ==========================================================================
+   v16 · REDESIGN — camada visual final (não altera estrutura nem lógica)
+   Identidade por liga:  La Liga = vermelho · laranja · roxo   |   Premier = roxo · azul
+   ========================================================================== */
+:root { --r: 8px; --r2: 12px; --ease: cubic-bezier(.2,.8,.2,1); --sh: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px -18px rgba(0,0,0,.65); }
+:root[data-league="pd"] { --b2: #f58a1f; --b3: #7a2bd1; --accent: linear-gradient(115deg, #d3202f 0%, #f58a1f 55%, #7a2bd1 120%); }
+:root[data-league="pl"] { --b2: #2f6bff; --b3: #00c2ff; --accent: linear-gradient(115deg, #6a1fc9 0%, #2f6bff 70%, #00c2ff 130%); }
+:root[data-league][data-theme="dark"] { --bg: #07060d; --card: #121019; --field: #0b0a12; --line: #2a2736; }
+:root[data-league="pd"][data-theme="dark"] { --bg: #0d0709; --card: #17100f; --field: #0f0a09; --line: #382523; }
+:root[data-league="pl"][data-theme="dark"] { --bg: #070713; --card: #0f0f22; --field: #0a0a1a; --line: #25264a; }
+:root[data-league][data-theme="light"] { --bg: #f3f2f6; --card: #ffffff; --field: #eceaf1; --line: #dcd9e6; --mute: #6a667a; }
+
+/* fundo: grade fina de campo + um único brilho da liga */
+body { background:
+  linear-gradient(var(--bg), var(--bg)) padding-box,
+  var(--bg); }
+body::before { animation: none; background:
+  radial-gradient(900px 420px at 80% -10%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 70%),
+  radial-gradient(700px 380px at 0% 30%, color-mix(in srgb, var(--b2) 12%, transparent), transparent 70%); }
+h3 { letter-spacing: .4px; }
+
+/* cabeçalho e navegação */
+.top { background: var(--accent); box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 12px 28px -16px rgba(0,0,0,.7); }
+.top::before { display: none; }
+.logo { border-radius: var(--r); background: rgba(0,0,0,.22); }
+.chip { border-radius: var(--r); font-weight: 700; letter-spacing: .3px; }
+.tabs-in { border-radius: var(--r2); background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); }
+.tabs button { border-radius: var(--r); transition: color .2s, background .2s, transform .15s; }
+.tabs button:hover { color: var(--ink); }
+.tabs button:active { transform: scale(.96); }
+.tabs button.on { background: var(--accent); color: #fff; box-shadow: 0 6px 16px -8px var(--brand); }
+@media (min-width: 821px) {
+  .side { background: color-mix(in srgb, var(--card) 94%, var(--brand)); border-right: 1px solid var(--line); }
+  .tabs button.on { box-shadow: inset 3px 0 0 #fff, 0 6px 16px -8px var(--brand); }
+}
+
+/* seletor de ligas: duas fichas lado a lado, cada uma com a sua cor */
+.lgsw { border-radius: var(--r2); padding: 4px; background: var(--card); box-shadow: var(--sh); }
+.lgsw button { border-radius: var(--r); font-weight: 800; letter-spacing: .4px; transition: background .25s, color .25s, transform .15s; }
+.lgsw button:active { transform: scale(.97); }
+.lgsw button.on[data-lg="pd"] { background: linear-gradient(115deg, #d3202f, #f58a1f 60%, #7a2bd1 130%); color: #fff; }
+.lgsw button.on[data-lg="pl"] { background: linear-gradient(115deg, #6a1fc9, #2f6bff 75%, #00c2ff 140%); color: #fff; }
+
+/* faixa de abertura da liga */
+:root[data-league] .uhero { border-radius: var(--r2); border: 1px solid color-mix(in srgb, var(--brand) 40%, transparent); }
+:root[data-league="pd"] .uhero { background: linear-gradient(120deg, #2a0a12 0%, #5a1020 45%, #3a1170 120%); }
+:root[data-league="pl"] .uhero { background: linear-gradient(120deg, #140a33 0%, #2b1170 50%, #0f3a9c 120%); }
+
+/* botões e campos */
+.btn { border-radius: var(--r); font-weight: 700; letter-spacing: .2px; border: 0; background: var(--accent); color: #fff;
+  transition: transform .15s var(--ease), box-shadow .2s, filter .2s; }
+.btn:hover { filter: brightness(1.08); box-shadow: 0 8px 18px -10px var(--brand); }
+.btn:active { transform: translateY(1px) scale(.98); }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.btn.ghost:hover { border-color: var(--brand); color: var(--brand); }
+.btn:disabled, .btn[disabled] { opacity: .45; filter: grayscale(.4); cursor: not-allowed; box-shadow: none; }
+input[type=text], input[type=password], input[type=search], input:not([type]), select, textarea { border-radius: var(--r); }
+input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 28%, transparent); }
+.panel { border-radius: var(--r2); background: var(--card); border: 1px solid var(--line); box-shadow: var(--sh); }
+.empty { border-radius: var(--r2); border-style: dashed; background: color-mix(in srgb, var(--card) 60%, transparent); }
+
+/* seletor de rodada */
+.bar .nav { border-radius: var(--r); transition: background .2s, color .2s, transform .15s; }
+.bar .nav:hover:not(:disabled) { background: var(--brand); color: #fff; }
+.bar .nav:active:not(:disabled) { transform: scale(.94); }
+.bar select { border-radius: var(--r); font-weight: 700; }
+.rprog { height: 4px; border-radius: 2px; }
+.dia { font-family: "Barlow Condensed", sans-serif; letter-spacing: .6px; padding-left: 10px; border-left: 3px solid var(--brand); }
+.dia em { background: var(--accent); color: #fff; border-radius: 4px; padding: 1px 7px; font-style: normal; font-size: .7em; margin-left: 8px; }
+
+/* JOGOS: placar em destaque, escudos grandes, faixa de estado à esquerda */
+.game { position: relative; border-radius: var(--r2); padding: 14px 16px; overflow: hidden; box-shadow: var(--sh);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card) 96%, var(--brand)) 0%, var(--card) 70%);
+  transition: transform .25s var(--ease), border-color .25s, box-shadow .25s; }
+.game::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--line); pointer-events: none; }
+.game.live::after { background: #ff3b30; }
+.game.done::after { background: var(--mute); }
+.game.hit3::after { background: var(--accent); width: 4px; }
+.game.feat::after { background: linear-gradient(180deg, #ffd34d, #e8890c); width: 4px; }
+@media (hover: hover) { .game:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: 0 16px 34px -20px var(--brand); } }
+.meta { font-size: 12.5px; letter-spacing: .3px; }
+.meta .hr { font-family: "Barlow Condensed", sans-serif; font-size: 17px; margin-right: 8px; color: var(--ink); }
+.st { border-radius: 4px; padding: 1px 7px; font-weight: 700; font-size: 11.5px; background: var(--field); color: var(--mute); }
+.st.live { background: #ff3b30; color: #fff; }
+.st.live .dot { background: #fff; color: #fff; animation: pulse 1.4s ease-in-out infinite; }
+.st.late { background: color-mix(in srgb, #f2b01e 22%, transparent); color: #f2b01e; }
+.tm { font-weight: 700; font-size: 15px; gap: 10px; }
+.tm img { width: 36px; height: 36px; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); transition: transform .25s var(--ease); }
+@media (hover: hover) { .game:hover .tm img { transform: scale(1.08); } }
+.tm.w { color: var(--ink); } .tm.l { opacity: .55; }
+.score { gap: 8px; }
+.score input { width: 52px; height: 48px; border-radius: var(--r); background: var(--field); border: 1.5px solid var(--line); font-size: 26px; transition: border-color .2s, box-shadow .2s, transform .15s; }
+.score input:focus { outline: 0; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 30%, transparent); transform: translateY(-1px); }
+.score input:disabled { opacity: .5; background: transparent; border-style: dashed; }
+.score > span { color: var(--mute); font-weight: 700; }
+.score.real { font-size: 32px; letter-spacing: 1px; padding: 4px 14px; border-radius: var(--r); background: var(--field); border: 1px solid var(--line); }
+.score.real.liv { border-color: #ff3b30; box-shadow: 0 0 0 3px rgba(255,59,48,.18); }
+.foot { padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13.5px; }
+.pts { border-radius: 6px; font-weight: 800; }
+.pts.p3 { background: var(--accent); color: #fff; }
+.featb { border-radius: 0; letter-spacing: .5px; }
+.gdbtn { border-radius: var(--r); transition: background .2s, border-color .2s, transform .15s; }
+.gdbtn:hover { border-color: var(--brand); }
+.gdbtn:active { transform: scale(.985); }
+.latebox, .zebinfo, .featinfo { border-radius: var(--r2); }
+
+/* CLASSIFICAÇÃO: cabeçalho fixo, posição em destaque, zonas por faixa de cor */
+.cls { border-collapse: separate; border-spacing: 0; }
+.cls thead th { position: sticky; top: 0; z-index: 1; background: var(--card); color: var(--mute); font-size: 12px; letter-spacing: .6px; border-bottom: 2px solid var(--line); }
+.cls tbody td { border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); padding-top: 9px; padding-bottom: 9px; }
+.cls tbody tr { transition: background .15s; }
+.cls tbody tr:hover { background: color-mix(in srgb, var(--brand) 9%, transparent); }
+.cls td.pos { font: 800 18px "Barlow Condensed", sans-serif; box-shadow: inset 4px 0 0 transparent; }
+.cls tr.z-lib td.pos { box-shadow: inset 4px 0 0 var(--z-lib); }
+.cls tr.z-pre td.pos { box-shadow: inset 4px 0 0 var(--z-pre); }
+.cls tr.z-cf td.pos { box-shadow: inset 4px 0 0 var(--z-sul); }
+.cls tr.z-z4 td.pos { box-shadow: inset 4px 0 0 var(--z-z4); }
+.cls td.big { font: 800 19px "Barlow Condensed", sans-serif; color: var(--ink); }
+.legend li { font-size: 13px; }
+.legend i { border-radius: 3px; }
+
+/* ARTILHARIA e HALL DA FAMA: pódio em degraus e cartões de premiação */
+.podium .pod { border-radius: var(--r2); border: 1px solid var(--line); box-shadow: var(--sh); background: linear-gradient(180deg, color-mix(in srgb, var(--card) 90%, var(--brand)), var(--card)); }
+.podium .pod1 { border-color: #e8b923; box-shadow: 0 18px 40px -22px #e8b923; background: linear-gradient(180deg, color-mix(in srgb, #e8b923 16%, var(--card)), var(--card)); }
+.hf-card { border-radius: var(--r2); border: 1px solid color-mix(in srgb, #e8b923 45%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, #e8b923 10%, var(--card)), var(--card) 60%); box-shadow: var(--sh); }
+
+/* RANKING, GRUPOS, USUÁRIO */
+.rk-hero { border-radius: var(--r2); }
+.rk-list > *, .rk { border-radius: var(--r2); }
+.rk-me { border-radius: var(--r2); border: 1px solid color-mix(in srgb, var(--brand) 55%, var(--line)); background: linear-gradient(120deg, color-mix(in srgb, var(--brand) 18%, var(--card)), var(--card)); }
+.gcard { border-radius: var(--r2); box-shadow: var(--sh); transition: transform .25s var(--ease), border-color .25s; }
+@media (hover: hover) { .gcard:hover { transform: translateY(-2px); border-color: var(--brand); } }
+.uprof, .uhead { border-radius: var(--r2); }
+.sheet { border-radius: var(--r2) var(--r2) 0 0; border: 1px solid var(--line); }
+.tile { border-radius: var(--r); transition: transform .2s var(--ease), border-color .2s; }
+.tile:hover { transform: translateY(-2px); border-color: var(--brand); }
+.tile.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, var(--card)); }
+.thead { border-radius: var(--r2); background: var(--accent); color: #fff; }
+.form i { border-radius: 4px; }
+
+/* transição suave entre páginas: só opacidade e um deslocamento curto */
+main > section:not([hidden]) { animation: v16in .32s var(--ease) both; }
+@keyframes v16in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* celular: alvos de toque maiores e um card por linha */
+@media (max-width: 560px) {
+  .grid { grid-template-columns: 1fr; }
+  .game { padding: 12px 12px 12px 14px; }
+  .score input { width: 46px; height: 46px; }
+  .tm { font-size: 14px; } .tm img { width: 32px; height: 32px; }
+  .btn { min-height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) { main > section:not([hidden]), .st.live .dot { animation: none !important; } .game, .btn, .tile, .gcard { transition: none !important; } }
